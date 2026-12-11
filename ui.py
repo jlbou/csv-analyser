@@ -1,13 +1,14 @@
 import matplotlib.pyplot as plt
 import pandas as pd
 import streamlit as st
-from pandas.api.types import is_numeric_dtype
 
 from utils.analysis import get_summary, get_column_info
-from utils.charts import plot_category_sales, plot_sales_by_region, plot_sales_over_time, plot_age_distribution
+from utils.charts import (AGGREGATIONS, plot_correlation, plot_counts_over_time, plot_numeric_by_category,
+                          plot_numeric_distribution, plot_numeric_over_time, plot_top_categories)
 from utils.types import ColumnType, apply_types, infer_column_types
 
 TYPE_OPTIONS = [t.value for t in ColumnType]
+CHARTABLE = {ColumnType.NUMERIC, ColumnType.CATEGORICAL, ColumnType.DATETIME}
 
 
 def show_figure(fig):
@@ -74,35 +75,79 @@ def render_analysis(raw, key_prefix=""):
         st.dataframe(summary['Statistics'])
 
     st.subheader("Column information")
-    column = st.selectbox("Select a column", df.columns, key=f"{key_prefix}_column_select")
-    st.write(get_column_info(df, column))
+    columns = list(df.columns)
+    # Start on a column that has a chart, not on an id column.
+    first_chartable = next((i for i, c in enumerate(columns) if types[c] in CHARTABLE), 0)
+    column = st.selectbox("Select a column", columns, index=first_chartable, key=f"{key_prefix}_column_select")
+    info_col, chart_col = st.columns([1, 2])
+    info_col.write(get_column_info(df, column))
+    with chart_col:
+        render_column_chart(df[column], types[column])
 
     st.subheader("Missing values")
-    st.dataframe(summary['Number of missing values'])
-
-    # Fixed charts for the sales dataset. Phase 3 replaces them with charts chosen by column type.
-    def numeric(*cols):
-        return all(c in df.columns and is_numeric_dtype(df[c]) for c in cols)
-
-    if 'category' in df.columns and numeric('total_purchase', 'quantity'):
-        show_figure(plot_category_sales(df))
+    if summary['Number of missing values']:
+        st.dataframe(summary['Number of missing values'])
     else:
-        st.warning("Needs 'category' and numeric 'total_purchase' and 'quantity' columns")
+        st.write("No missing values.")
 
-    if numeric('age'):
-        show_figure(plot_age_distribution(df))
-    else:
-        st.warning("Needs a numeric 'age' column")
+    render_relationships(df, types, key_prefix)
 
-    if 'purchase_date' in df.columns and numeric('total_purchase', 'quantity'):
-        show_figure(plot_sales_over_time(df))
-    else:
-        st.warning("Needs 'purchase_date' and numeric 'total_purchase' and 'quantity' columns")
 
-    if 'region' in df.columns and numeric('total_purchase'):
-        show_figure(plot_sales_by_region(df))
+def render_column_chart(series, column_type):
+    """The chart that fits a single column, according to its type."""
+    if series.dropna().empty:
+        st.info("This column is empty.")
+    elif column_type is ColumnType.NUMERIC:
+        show_figure(plot_numeric_distribution(series))
+    elif column_type is ColumnType.CATEGORICAL:
+        show_figure(plot_top_categories(series))
+    elif column_type is ColumnType.DATETIME:
+        show_figure(plot_counts_over_time(series))
     else:
-        st.warning("Needs 'region' and a numeric 'total_purchase' column")
+        st.info(f"No chart for {column_type.value} columns: almost every value is different.")
+
+
+def render_relationships(df, types, key_prefix):
+    """Let the user cross a numeric column with a categorical or date column."""
+    numeric = _columns_of(df, types, ColumnType.NUMERIC)
+    groups = _columns_of(df, types, ColumnType.CATEGORICAL) + _columns_of(df, types, ColumnType.DATETIME)
+
+    st.subheader("Relationships")
+    if not numeric or not groups:
+        st.info("Needs at least one numeric column and one categorical or date column.")
+    else:
+        c1, c2, c3 = st.columns(3)
+        value = c1.selectbox("Value", numeric, index=numeric.index(_default_value(df, numeric)),
+                             key=f"{key_prefix}_rel_value")
+        group = c2.selectbox("Grouped by", groups, index=groups.index(_default_group(df, types, groups)),
+                             key=f"{key_prefix}_rel_group")
+        agg = c3.selectbox("Aggregation", list(AGGREGATIONS), key=f"{key_prefix}_rel_agg")
+
+        if types[group] is ColumnType.DATETIME:
+            show_figure(plot_numeric_over_time(df, value, group, agg))
+        else:
+            show_figure(plot_numeric_by_category(df, value, group, agg))
+
+    if len(numeric) >= 2:
+        st.subheader("Correlation")
+        show_figure(plot_correlation(df[numeric]))
+
+
+def _columns_of(df, types, column_type):
+    return [c for c in df.columns if types[c] is column_type and df[c].notna().any()]
+
+
+def _default_value(df, numeric):
+    # The column with the largest values is usually the money/amount one.
+    return max(numeric, key=lambda c: abs(df[c].astype(float).mean()))
+
+
+def _default_group(df, types, groups):
+    # Prefer a categorical column with few distinct values: it gives a readable chart.
+    categorical = [c for c in groups if types[c] is ColumnType.CATEGORICAL and 2 <= df[c].nunique() <= 15]
+    if categorical:
+        return min(categorical, key=lambda c: df[c].nunique())
+    return groups[0]
 
 
 def _first_value(series):

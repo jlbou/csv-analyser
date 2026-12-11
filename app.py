@@ -26,7 +26,7 @@ with demo: # DEMO
 with user: # USER
     st.header("Try it yourself")
 
-    st.text("If you want to try it, your file must be a CSV with headers and contain the next ones: age, category, region, total_purchase, purchase_date and quantity.")
+    st.text("Upload any CSV with a header row. Separator, encoding and column types are detected automatically.")
 
     uploaded_file = st.file_uploader("Upload your CSV file here.", type="csv")
     if uploaded_file is not None:

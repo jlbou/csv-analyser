@@ -1,76 +1,126 @@
-import seaborn as sb
+"""Charts chosen by column type, not by column name.
+
+Every function receives already-typed data (see utils.types), never modifies
+its input, and returns a matplotlib Figure. Closing it is the caller's job.
+"""
 import matplotlib.pyplot as plt
 import pandas as pd
+import seaborn as sb
 
-def plot_category_sales(df):
-    """Function to plot sales by category"""
-    data = df.groupby('category')[['total_purchase', 'quantity']].sum().reset_index()
+TOP_N = 15                 # more bars than this are unreadable
+MAX_HEATMAP_COLUMNS = 15
+FIGSIZE = (9, 4.5)
 
-    fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(10, 8))
+# "mean" first: it is the default, and unlike "sum" it makes sense for any measure
+# (summing temperatures or ages means nothing).
+AGGREGATIONS = {"mean": "mean", "sum": "sum", "median": "median", "count": "count"}
 
-    sb.barplot(data=data, x='category', y='total_purchase', ax=ax1)
-    sb.barplot(data=data, x='category', y='quantity', ax=ax2)
 
-    ax1.set_title('Sales by category')
-    ax1.set_xlabel('Category')
-    ax1.set_ylabel('Total Sales')
-    ax2.set_title('Quantity by category')
-    ax2.set_xlabel('Category')
-    ax2.set_ylabel('Quantity')
+# ----------------------------------------------------------- single column
 
-    plt.tight_layout()
-
+def plot_numeric_distribution(series: pd.Series):
+    """Histogram plus boxplot: shape of the distribution and its outliers."""
+    values = series.dropna().astype(float)
+    fig, (ax_hist, ax_box) = plt.subplots(
+        2, 1, figsize=FIGSIZE, sharex=True, gridspec_kw={"height_ratios": (4, 1)}
+    )
+    sb.histplot(x=values, bins="auto", ax=ax_hist)
+    ax_box.boxplot(values, orientation="horizontal", widths=0.6)
+    ax_box.set_yticks([])
+    ax_hist.set_title(f"Distribution of {series.name}")
+    ax_hist.set_ylabel("Frequency")
+    ax_box.set_xlabel(str(series.name))
+    fig.tight_layout()
     return fig
 
-def plot_age_distribution(df):
-    """Function to plot age distribution"""
-    fig, ax = plt.subplots()
 
-    sb.histplot(data=df, x='age', bins=10, ax=ax)
-
-    ax.set_title('Age distribution')
-    ax.set_xlabel('Age')
-    ax.set_ylabel('Frequency')
-
+def plot_top_categories(series: pd.Series, top_n: int = TOP_N):
+    """Most frequent values of a categorical column."""
+    counts = series.value_counts()
+    shown = counts.head(top_n)
+    fig, ax = plt.subplots(figsize=FIGSIZE)
+    sb.barplot(x=shown.values, y=shown.index.astype(str), orient="h", ax=ax)
+    ax.set_title(_top_title(f"Most frequent values of {series.name}", len(counts), top_n))
+    ax.set_xlabel("Rows")
+    ax.set_ylabel("")
+    fig.tight_layout()
     return fig
 
-def plot_sales_over_time(df):
-    """Function to plot sales over time"""
 
-    # Work on a local Series instead of writing into df: the caller's DataFrame must not change.
-    month = pd.to_datetime(df['purchase_date']).dt.to_period('M').astype(str).rename('month')
-    data = df.groupby(month)[['total_purchase', 'quantity']].sum().reset_index()
-
-    fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(10, 8))
-
-    sb.lineplot(data=data, x='month', y='total_purchase', ax=ax1)
-    sb.lineplot(data=data, x='month', y='quantity', ax=ax2)
-
-    ax1.set_title('Sales over time')
-    ax1.set_xlabel('Month')
-    ax1.set_ylabel('Total Sales')
-    ax1.tick_params(axis='x', rotation=45)
-
-    ax2.set_title('Quantity over time')
-    ax2.set_xlabel('Month')
-    ax2.set_ylabel('Quantity')
-    ax2.tick_params(axis='x', rotation=45)
-
-    plt.tight_layout()
-
+def plot_counts_over_time(series: pd.Series):
+    """Number of rows per period of a datetime column."""
+    dates = series.dropna()
+    freq = choose_frequency(dates)
+    counts = dates.dt.to_period(freq).value_counts().sort_index()
+    fig, ax = plt.subplots(figsize=FIGSIZE)
+    ax.plot(counts.index.to_timestamp(), counts.values, marker="o")
+    ax.set_title(f"Rows per {_FREQ_NAMES[freq]} ({series.name})")
+    ax.set_ylabel("Rows")
+    ax.set_ylim(bottom=0)  # counts: a cut axis would exaggerate small changes
+    fig.autofmt_xdate()
+    fig.tight_layout()
     return fig
 
-def plot_sales_by_region(df):
-    """Function to plot sales by region"""
-    data = df.groupby('region')['total_purchase'].sum().reset_index()
 
-    fig, ax = plt.subplots()
+# ------------------------------------------------------------ two columns
 
-    sb.barplot(data=data, x='region', y='total_purchase', ax=ax)
-
-    ax.set_title('Sales by region')
-    ax.set_xlabel('Region')
-    ax.set_ylabel('Total Sales')
-    ax.tick_params(axis='x', rotation=90)
-
+def plot_numeric_by_category(df: pd.DataFrame, value: str, category: str, agg: str = "mean", top_n: int = TOP_N):
+    """A numeric column aggregated per category, largest first."""
+    grouped = df.groupby(category, observed=True)[value].agg(AGGREGATIONS[agg]).sort_values(ascending=False)
+    shown = grouped.head(top_n)
+    fig, ax = plt.subplots(figsize=FIGSIZE)
+    sb.barplot(x=shown.values.astype(float), y=shown.index.astype(str), orient="h", ax=ax)
+    ax.set_title(_top_title(f"{agg.capitalize()} of {value} by {category}", len(grouped), top_n))
+    ax.set_xlabel(f"{agg} of {value}")
+    ax.set_ylabel("")
+    fig.tight_layout()
     return fig
+
+
+def plot_numeric_over_time(df: pd.DataFrame, value: str, date: str, agg: str = "mean"):
+    """A numeric column aggregated per period of a datetime column."""
+    data = df[[date, value]].dropna(subset=[date])
+    freq = choose_frequency(data[date])
+    period = data[date].dt.to_period(freq).rename("period")
+    grouped = data.groupby(period)[value].agg(AGGREGATIONS[agg]).sort_index()
+    fig, ax = plt.subplots(figsize=FIGSIZE)
+    ax.plot(grouped.index.to_timestamp(), grouped.values.astype(float), marker="o")
+    ax.set_title(f"{agg.capitalize()} of {value} per {_FREQ_NAMES[freq]}")
+    ax.set_ylabel(f"{agg} of {value}")
+    fig.autofmt_xdate()
+    fig.tight_layout()
+    return fig
+
+
+def plot_correlation(df: pd.DataFrame):
+    """Pearson correlation between numeric columns."""
+    numeric = df.select_dtypes(include="number").iloc[:, :MAX_HEATMAP_COLUMNS].astype(float)
+    corr = numeric.corr()
+    size = max(5, 0.6 * len(corr.columns) + 2)
+    fig, ax = plt.subplots(figsize=(size, size * 0.8))
+    sb.heatmap(corr, annot=True, fmt=".2f", vmin=-1, vmax=1, cmap="RdBu_r", square=True, ax=ax)
+    ax.set_title("Correlation between numeric columns")
+    fig.tight_layout()
+    return fig
+
+
+# ---------------------------------------------------------------- helpers
+
+_FREQ_NAMES = {"D": "day", "M": "month", "Y": "year"}
+
+
+def choose_frequency(dates: pd.Series) -> str:
+    """Pick a period that gives a readable number of points."""
+    dates = dates.dropna()
+    if dates.empty:
+        return "M"
+    span_days = (dates.max() - dates.min()).days
+    if span_days <= 90:
+        return "D"
+    if span_days <= 5 * 365:
+        return "M"
+    return "Y"
+
+
+def _top_title(title: str, total: int, top_n: int) -> str:
+    return f"{title} (top {top_n} of {total})" if total > top_n else title

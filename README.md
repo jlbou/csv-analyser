@@ -1,6 +1,6 @@
 # CSV Analyzer
 
-A small [Streamlit](https://streamlit.io/) app that takes any CSV file and produces an instant statistical summary and a set of charts, without writing a single line of code. Built as a portfolio piece to demonstrate data analysis, data visualization, and app development with Python.
+A small [Streamlit](https://streamlit.io/) app that takes any CSV file and produces an instant statistical summary and charts chosen for each column's type, without writing a single line of code. Built as a portfolio piece to demonstrate data analysis, data visualization, and app development with Python.
 
 ## Screenshots
 
@@ -16,8 +16,12 @@ A small [Streamlit](https://streamlit.io/) app that takes any CSV file and produ
 - **Column type detection**: every column is classified as numeric, categorical, datetime, identifier or free text. Decimal commas (`1.234,5`), day-first dates (`25/12/2023`) and codes with leading zeros (`08001`) are handled. Wrong guesses can be corrected from the app.
 - **Automatic summary**: row/column counts, duplicate count, missing values per column, and descriptive statistics.
 - **Column inspector**: pick any column and see its data type, unique values and most frequent values, plus mean/median/mode for numbers and first/last date for dates.
-- **Charts**: sales by category, sales by region, sales over time, and age distribution (rendered only when the required columns are present).
-- **Graceful error handling**: missing files, unreadable CSVs, or missing columns show a clear message instead of crashing the app.
+- **Charts chosen by column type, not by column name**:
+  - numeric → histogram + boxplot; categorical → most frequent values; date → rows over time
+  - **Relationships**: pick a numeric value, a categorical or date column to group by, and an aggregation (mean, sum, median, count)
+  - **Correlation** heatmap when there are two or more numeric columns
+  - Long category lists are cut to the top 15, and the time period (day/month/year) adapts to the date range
+- **Graceful error handling**: empty, malformed or oversized files and values that can't be converted show a clear message instead of crashing the app.
 
 ## Project structure
 
@@ -29,7 +33,7 @@ CSV Analyzer/
 │   ├── loader.py            # CSV loading: separator/encoding detection, clear errors
 │   ├── types.py             # Column type inference and conversion
 │   ├── analysis.py          # Summary statistics and column inspection
-│   └── charts.py             # Matplotlib/Seaborn chart generation
+│   └── charts.py             # Charts by column type (Matplotlib/Seaborn)
 ├── data/
 │   └── clients_purchases.csv # Sample dataset used in the demo tab
 ├── tests/                    # pytest suite
@@ -68,7 +72,7 @@ pip install -r requirements-dev.txt
 pytest
 ```
 
-To get the full set of charts when uploading your own file, it should include these columns: `age`, `category`, `region`, `total_purchase`, `purchase_date`, `quantity`. If a column is missing, the app skips that specific chart and shows a warning instead of failing.
+Any CSV with a header row works. After uploading, check the **Column types** table: if a column was detected wrongly (e.g. a numeric code treated as a quantity), change its type and the whole analysis updates.
 
 ## Known limitations
 
@@ -76,10 +80,11 @@ This is a portfolio/demo project, not a production tool. A few trade-offs worth 
 
 - Type detection is heuristic: it uses value patterns plus a few column-name hints (`id`, `code`, `postal`, `phone`...). It can be wrong, which is why types are editable.
 - A number written as `1,234` is read as 1.234 (decimal comma), not 1234 (English thousands separator). Columns that mix both styles can be misread.
-- The charts are still specific to the sample sales dataset: column names must match exactly (`age`, `category`, `region`, `total_purchase`, `purchase_date`, `quantity`, lowercase, no synonyms). There's no column mapping step, so a CSV using different naming conventions won't be recognized even if the data itself is equivalent.
+- Time charts don't flag incomplete periods: if the data ends mid-month, the last point covers only part of that month.
+- Identifier and free-text columns get no chart (there is no meaningful one without text analysis).
 - Only file reading is cached: statistics and charts are still recomputed on every interaction (e.g. selecting a different column). Fine for small files, slower on large ones.
 - Separator and encoding are detected automatically (`,` `;` tab `|`; UTF-8, Windows-1252, Latin-1), but detection can be wrong on unusual files, and there is no manual override yet. Files are limited to 50 MB.
-- Test coverage is still small: the analysis functions and the main chart side effect are covered, but the Streamlit UI and most charts are only checked manually.
+- The Streamlit UI itself is only checked manually; the logic behind it (loading, type detection, analysis, charts) has automated tests.
 
 ## Deployment note
 
