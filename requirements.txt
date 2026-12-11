@@ -1,4 +1,4 @@
-pandas
-streamlit
-matplotlib
-seaborn
+pandas==3.1.2
+streamlit==1.68.0
+matplotlib==3.11.2
+seaborn==0.13.2

@@ -1,6 +1,16 @@
+import matplotlib.pyplot as plt
 import streamlit as st
 from utils.analysis import get_summary, get_column_info
 from utils.charts import plot_category_sales, plot_sales_by_region, plot_sales_over_time, plot_age_distribution
+
+def show_figure(fig):
+    """Render a matplotlib figure and free its memory.
+
+    Streamlit reruns the whole script on every interaction, so figures that are
+    never closed keep piling up in memory.
+    """
+    st.pyplot(fig, width=750)
+    plt.close(fig)
 
 def render_analysis (df, key_prefix = ""):
     """Function to render the analysis"""
@@ -23,21 +33,21 @@ def render_analysis (df, key_prefix = ""):
     st.dataframe(summary['Number of missing values'])
 
     if all(col in df.columns for col in ['category', 'total_purchase', 'quantity']):
-        st.pyplot(plot_category_sales(df), width=750)
+        show_figure(plot_category_sales(df))
     else:
         st.warning("Columns 'category', 'total_purchase' or 'quantity' are missing")
 
     if 'age' in df.columns:
-        st.pyplot(plot_age_distribution(df), width=750)
+        show_figure(plot_age_distribution(df))
     else:
         st.warning("Column 'age' is missing")
 
     if all(col in df.columns for col in ['purchase_date', 'total_purchase', 'quantity']):
-        st.pyplot(plot_sales_over_time(df), width=750)
+        show_figure(plot_sales_over_time(df))
     else:
         st.warning("Columns 'purchase_date', 'total_purchase' or 'quantity' are missing")
 
     if all(col in df.columns for col in ['region', 'total_purchase']):
-        st.pyplot(plot_sales_by_region(df), width=750)
+        show_figure(plot_sales_by_region(df))
     else:
         st.warning("Columns 'region' or 'total_purchase' are missing")

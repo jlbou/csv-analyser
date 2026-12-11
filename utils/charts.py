@@ -37,10 +37,9 @@ def plot_age_distribution(df):
 def plot_sales_over_time(df):
     """Function to plot sales over time"""
 
-    df['purchase_date'] = pd.to_datetime(df['purchase_date'])
-    df['month'] = df['purchase_date'].dt.to_period('M')
-    df['month'] = df['month'].astype(str)
-    data = df.groupby('month')[['total_purchase', 'quantity']].sum().reset_index()
+    # Work on a local Series instead of writing into df: the caller's DataFrame must not change.
+    month = pd.to_datetime(df['purchase_date']).dt.to_period('M').astype(str).rename('month')
+    data = df.groupby(month)[['total_purchase', 'quantity']].sum().reset_index()
 
     fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(10, 8))
 

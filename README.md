@@ -29,13 +29,15 @@ CSV Analyzer/
 │   └── charts.py             # Matplotlib/Seaborn chart generation
 ├── data/
 │   └── clients_purchases.csv # Sample dataset used in the demo tab
-└── requirements.txt
+├── tests/                    # pytest suite
+├── requirements.txt          # Pinned runtime dependencies
+└── requirements-dev.txt      # Runtime + test dependencies
 ```
 
 ## Requirements
 
 - Python 3.12 (pinned in `.python-version`)
-- Dependencies listed in `requirements.txt`: `pandas`, `streamlit`, `matplotlib`, `seaborn`
+- Dependencies pinned in `requirements.txt`: `pandas`, `streamlit`, `matplotlib`, `seaborn`
 
 ## Installation
 
@@ -56,6 +58,13 @@ This opens the app in your browser (by default at `http://localhost:8501`).
 - Go to **Demonstration** to explore the analysis on the sample dataset right away.
 - Go to **Try it yourself** to upload your own CSV.
 
+## Running tests
+
+```bash
+pip install -r requirements-dev.txt
+pytest
+```
+
 To get the full set of charts when uploading your own file, it should include these columns: `age`, `category`, `region`, `total_purchase`, `purchase_date`, `quantity`. If a column is missing, the app skips that specific chart and shows a warning instead of failing.
 
 ## Known limitations
@@ -66,7 +75,7 @@ This is a portfolio/demo project, not a production tool. A few trade-offs worth 
 - Column names must match exactly (`age`, `category`, `region`, `total_purchase`, `purchase_date`, `quantity`, lowercase, no synonyms). There's no column mapping step, so a CSV using different naming conventions won't be recognized even if the data itself is equivalent.
 - When a column has more than one mode (a tie), only one value is shown, picked arbitrarily by pandas, not flagged as a tie.
 - No caching: the CSV is read and every statistic/chart is recomputed on every interaction (e.g. selecting a different column), not just on file upload. This is fine for small files but will get slow on large ones.
-- No automated tests. Correctness has been checked manually and via ad hoc scripts during development, not via a test suite.
+- Test coverage is still small: the analysis functions and the main chart side effect are covered, but the Streamlit UI and most charts are only checked manually.
 
 ## Deployment note
 
