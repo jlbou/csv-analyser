@@ -21,7 +21,7 @@ with demo: # DEMO
     except CSVLoadError as e:
         st.error(str(e))
     else:
-        render_analysis(loaded.df, key_prefix="demo")
+        render_analysis(loaded.df, key_prefix="demo", file_name="clients_purchases.csv")
 
 with user: # USER
     st.header("Try it yourself")
@@ -39,4 +39,4 @@ with user: # USER
 
         separator = "tab" if loaded.separator == "\t" else f"'{loaded.separator}'"
         st.success(f"File loaded. Detected separator: {separator}, encoding: {loaded.encoding}.")
-        render_analysis(loaded.df, key_prefix="user")
+        render_analysis(loaded.df, key_prefix="user", file_name=uploaded_file.name)

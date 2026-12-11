@@ -1,0 +1,101 @@
+import re
+
+import pandas as pd
+import pytest
+
+from utils.report import ReportOptions, build_report
+from utils.types import ColumnType
+
+
+@pytest.fixture
+def data():
+    n = 40
+    df = pd.DataFrame({
+        "email": pd.array([f"person{i}@example.com" for i in range(n)], dtype="string"),
+        "station": pd.array(["Lleida", "Girona", "Reus", "Vic"] * (n // 4), dtype="string"),
+        "temperature": pd.array([10.0 + i % 7 for i in range(n)], dtype="Float64"),
+        "rain_mm": pd.array([float(i % 5) for i in range(n)], dtype="Float64"),
+        "day": pd.date_range("2024-01-01", periods=n, freq="7D"),
+        "lat": pd.array([41.0 + i / 100 for i in range(n)], dtype="Float64"),
+        "lon": pd.array([2.0 + i / 100 for i in range(n)], dtype="Float64"),
+    })
+    types = {"email": ColumnType.IDENTIFIER, "station": ColumnType.CATEGORICAL,
+             "temperature": ColumnType.NUMERIC, "rain_mm": ColumnType.NUMERIC,
+             "day": ColumnType.DATETIME, "lat": ColumnType.NUMERIC, "lon": ColumnType.NUMERIC}
+    return df, types
+
+
+def test_report_is_a_complete_self_contained_page(data):
+    df, types = data
+    html = build_report(df, types, ReportOptions(file_name="weather.csv", focus="temperature",
+                                                 group="station", coordinates=("lat", "lon")))
+    assert html.startswith("<!DOCTYPE html>")
+    for section in ["Data quality", "Columns", "Statistics", "Locations", "Correlation", "Columns one by one"]:
+        assert section in html
+    assert html.count("data:image/png;base64,") >= 5
+    # nothing loaded from outside: the file must open offline
+    assert not re.search(r"""(src|href)=['"]https?://""", html)
+
+
+def test_identifier_values_never_appear(data):
+    df, types = data
+    html = build_report(df, types, ReportOptions(focus="temperature"))
+    assert "@example.com" not in html
+
+
+def test_column_names_and_labels_are_escaped():
+    df = pd.DataFrame({
+        "<script>alert(1)</script>": pd.array(["<b>x</b>", "y", "<b>x</b>"], dtype="string"),
+        "value": pd.array([1.0, 2.0, 3.0], dtype="Float64"),
+    })
+    types = {df.columns[0]: ColumnType.CATEGORICAL, "value": ColumnType.NUMERIC}
+    html = build_report(df, types, ReportOptions(file_name="<img src=x onerror=alert(1)>.csv"))
+    assert "<script>alert(1)</script>" not in html
+    assert "<img src=x" not in html
+    assert "&lt;script&gt;" in html
+
+
+def test_report_without_focus_or_numbers():
+    df = pd.DataFrame({"label": pd.array(["a", "b", "a", "c"], dtype="string")})
+    html = build_report(df, {"label": ColumnType.CATEGORICAL}, ReportOptions())
+    assert "Statistics" not in html and "Correlation" not in html
+    assert "Columns one by one" in html
+
+
+def test_demo_dataset_report():
+    from utils.loader import load_csv
+    from utils.types import apply_types, infer_column_types
+    raw = load_csv("data/clients_purchases.csv").df
+    types = infer_column_types(raw)
+    df, _ = apply_types(raw, types)
+    html = build_report(df, types, ReportOptions(file_name="clients_purchases.csv",
+                                                 focus="total_purchase", group="category"))
+    assert "12 of" in html and "most related to total_purchase first" in html
+    assert "@example" not in html  # emails are identifiers
+
+
+def test_chart_selection_skips_useless_columns():
+    from utils.report import _chart_worthy_columns
+    n = 200
+    df = pd.DataFrame({
+        "price": pd.array([float(i) for i in range(n)], dtype="Float64"),
+        "beds": pd.array([float(i // 50) for i in range(n)], dtype="Float64"),
+        "noise": pd.array([float((i * 7919) % 13) for i in range(n)], dtype="Float64"),
+        "title": pd.array([f"flat {i}" for i in range(n)], dtype="string"),      # too many labels
+        "room": pd.array(["private", "entire"] * (n // 2), dtype="string"),
+        "scraped": pd.to_datetime(["2026-09-17"] * n),                           # one date
+    })
+    types = {"price": ColumnType.NUMERIC, "beds": ColumnType.NUMERIC, "noise": ColumnType.NUMERIC,
+             "title": ColumnType.CATEGORICAL, "room": ColumnType.CATEGORICAL, "scraped": ColumnType.DATETIME}
+    chosen = _chart_worthy_columns(df, types, focus="price")
+    assert chosen[0] == "price" and chosen[1] == "beds"   # focus, then the most related column
+    assert "title" not in chosen and "scraped" not in chosen
+    assert "room" in chosen
+
+
+def test_long_tables_are_folded(data):
+    df, types = data
+    wide = pd.concat([df] + [df[["temperature"]].rename(columns={"temperature": f"t{i}"}) for i in range(20)], axis=1)
+    wide_types = {**types, **{f"t{i}": ColumnType.NUMERIC for i in range(20)}}
+    html = build_report(wide, wide_types, ReportOptions())
+    assert "<details><summary>Show" in html

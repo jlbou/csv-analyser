@@ -16,7 +16,8 @@ A small [Streamlit](https://streamlit.io/) app that takes any CSV file and produ
 - **Column type detection**: every column is classified as numeric, categorical, datetime, identifier or free text. Decimal commas (`1.234,5`), prices with currency symbols (`$1,234.00`, `12 €`), percentages (`95%`), day-first dates (`25/12/2023`), codes with leading zeros (`08001`), URLs and repeated ids (`host_id`) are handled. Wrong guesses can be corrected from the app.
 - **Data quality report**: empty, constant and mostly-empty columns, duplicated rows, and values that break a column's scale (an 11,245 $ night, a flat with 127 beds, a 0 in a 1–5 rating).
 - **Focus column**: pick the number you want to explain (a price, a sales total; often guessed from the column name) and the app ranks what moves with it.
-- **Map**: when the data has latitude/longitude, points are drawn on a map, coloured by the focus column.
+- **Map**: when the data has latitude/longitude, points are drawn on a map, coloured by the focus column, with a legend of the real value ranges.
+- **HTML report**: one self-contained file (summary, data quality, focus charts, correlation, locations and the most relevant columns) that opens offline and can be emailed. Identifier columns (emails, phones, ids) never show values in the report.
 - **Automatic summary**: row/column counts, duplicate count, missing values per column, and descriptive statistics.
 - **Column inspector**: pick any column and see its data type, unique values and most frequent values, plus mean/median/mode for numbers and first/last date for dates.
 - **Charts chosen by column type, not by column name**:
@@ -36,6 +37,7 @@ CSV Analyzer/
 │   ├── loader.py            # CSV loading: separator/encoding detection, clear errors
 │   ├── types.py             # Column type inference and conversion
 │   ├── quality.py           # Data quality report
+│   ├── report.py            # Self-contained HTML report
 │   ├── analysis.py          # Summary statistics and column inspection
 │   └── charts.py             # Charts by column type (Matplotlib/Seaborn)
 ├── data/

@@ -38,7 +38,7 @@ def plot_top_categories(series: pd.Series, top_n: int = TOP_N):
     """Most frequent values of a categorical column."""
     counts = series.value_counts()
     shown = counts.head(top_n)
-    fig, ax = plt.subplots(figsize=FIGSIZE)
+    fig, ax = plt.subplots(figsize=_bar_figsize(len(shown)))
     sb.barplot(x=shown.values, y=shown.index.astype(str), orient="h", ax=ax)
     ax.set_title(_top_title(f"Most frequent values of {series.name}", len(counts), top_n))
     ax.set_xlabel("Rows")
@@ -68,7 +68,7 @@ def plot_numeric_by_category(df: pd.DataFrame, value: str, category: str, agg: s
     """A numeric column aggregated per category, largest first."""
     grouped = df.groupby(category, observed=True)[value].agg(AGGREGATIONS[agg]).sort_values(ascending=False)
     shown = grouped.head(top_n)
-    fig, ax = plt.subplots(figsize=FIGSIZE)
+    fig, ax = plt.subplots(figsize=_bar_figsize(len(shown)))
     sb.barplot(x=shown.values.astype(float), y=shown.index.astype(str), orient="h", ax=ax)
     ax.set_title(_top_title(f"{agg.capitalize()} of {value} by {category}", len(grouped), top_n))
     ax.set_xlabel(f"{agg} of {value}")
@@ -171,6 +171,11 @@ def choose_frequency(dates: pd.Series) -> str:
     if span_days <= 5 * 365:
         return "M"
     return "Y"
+
+
+def _bar_figsize(bars: int) -> tuple[float, float]:
+    """Height grows with the number of bars: 2 bars don't need the room of 15."""
+    return FIGSIZE[0], min(FIGSIZE[1], 1.2 + 0.32 * bars)
 
 
 def _top_title(title: str, total: int, top_n: int) -> str:

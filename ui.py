@@ -1,4 +1,5 @@
 import html
+from pathlib import Path
 
 import matplotlib.pyplot as plt
 import pandas as pd
@@ -9,6 +10,7 @@ from utils.charts import (AGGREGATIONS, MAX_HEATMAP_COLUMNS, TOP_N, color_bins, 
                           plot_numeric_by_category, plot_numeric_distribution, plot_numeric_over_time,
                           plot_target_correlation, plot_top_categories)
 from utils.quality import format_number, quality_report
+from utils.report import ReportOptions, build_report
 from utils.types import ColumnType, name_tokens, apply_types, find_coordinates, infer_column_types
 
 TYPE_OPTIONS = [t.value for t in ColumnType]
@@ -65,7 +67,7 @@ def render_type_editor(raw, key_prefix):
     return {row.column: ColumnType(row.type) for row in edited.itertuples()}
 
 
-def render_analysis(raw, key_prefix=""):
+def render_analysis(raw, key_prefix="", file_name="data.csv"):
     """Render the analysis of a DataFrame read as text by utils.loader."""
 
     types = render_type_editor(raw, key_prefix)
@@ -82,9 +84,10 @@ def render_analysis(raw, key_prefix=""):
     col3.metric("Duplicates", summary['Number of duplicated'])
     col4.metric("Columns to review", len(quality))
 
-    render_quality(quality, summary['Number of duplicated'])
-
     focus = render_focus_picker(df, types, key_prefix)
+    render_report_download(df, types, key_prefix, file_name, focus)
+
+    render_quality(quality, summary['Number of duplicated'])
 
     st.subheader("Statistics")
     if summary['Statistics'] is None:
@@ -121,6 +124,36 @@ def render_quality(quality, duplicates):
         st.dataframe(quality, hide_index=True,
                      column_config={"missing": st.column_config.ProgressColumn(
                          "missing (%)", min_value=0, max_value=100, format="%.1f")})
+
+
+@st.cache_data(show_spinner="Building the report...")
+def cached_report(df, types, options):
+    return build_report(df, types, options)
+
+
+@st.fragment
+def render_report_download(df, types, key_prefix, file_name, focus):
+    """Build the HTML report only when asked (it draws every chart), then offer it."""
+    report_key = f"{key_prefix}_report"
+    if st.button("Prepare HTML report", key=f"{report_key}_build",
+                 help="One file with the summary, data quality and charts. Opens offline; easy to email."):
+        options = ReportOptions(
+            file_name=file_name,
+            focus=focus,
+            group=st.session_state.get(f"{key_prefix}_rel_group") or _default_report_group(df, types),
+            agg=st.session_state.get(f"{key_prefix}_rel_agg", "mean"),
+            coordinates=find_coordinates(df, types),
+        )
+        st.session_state[report_key] = cached_report(df, types, options)
+    if report_key in st.session_state:
+        st.download_button("Download report (.html)", st.session_state[report_key],
+                           file_name=f"{Path(file_name).stem}_report.html", mime="text/html",
+                           key=f"{report_key}_download", type="primary")
+
+
+def _default_report_group(df, types):
+    groups = _columns_of(df, types, ColumnType.CATEGORICAL) + _columns_of(df, types, ColumnType.DATETIME)
+    return _default_group(df, types, groups) if groups else None
 
 
 def render_focus_picker(df, types, key_prefix):
