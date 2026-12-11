@@ -33,8 +33,10 @@ def test_report_is_a_complete_self_contained_page(data):
     for section in ["Data quality", "Columns", "Statistics", "Locations", "Correlation", "Columns one by one"]:
         assert section in html
     assert html.count("data:image/png;base64,") >= 5
-    # nothing loaded from outside: the file must open offline
-    assert not re.search(r"""(src|href)=['"]https?://""", html)
+    # no code, styles or images loaded from outside (only map tiles, by Leaflet at runtime)
+    assert not re.search(r"""<(script|img)[^>]+src=['"]https?://""", html)
+    assert not re.search(r"""<link[^>]+href=['"]https?://""", html)
+    assert 'id="report-map"' in html and "Leaflet 1.9.4" in html
 
 
 def test_identifier_values_never_appear(data):
@@ -99,3 +101,33 @@ def test_long_tables_are_folded(data):
     wide_types = {**types, **{f"t{i}": ColumnType.NUMERIC for i in range(20)}}
     html = build_report(wide, wide_types, ReportOptions())
     assert "<details><summary>Show" in html
+
+
+def test_no_map_without_coordinates(data):
+    df, types = data
+    html = build_report(df, types, ReportOptions(focus="temperature"))
+    assert "report-map" not in html and "Leaflet" not in html
+
+
+def test_map_data_cannot_break_out_of_the_script():
+    n = 30
+    evil = "</script><img src=x onerror=alert(1)>"
+    df = pd.DataFrame({
+        "lat": pd.array([41.0 + i / 100 for i in range(n)], dtype="Float64"),
+        "lon": pd.array([2.0 + i / 100 for i in range(n)], dtype="Float64"),
+        evil: pd.array([float(i) for i in range(n)], dtype="Float64"),
+    })
+    types = {c: ColumnType.NUMERIC for c in df.columns}
+    html = build_report(df, types, ReportOptions(focus=evil, coordinates=("lat", "lon")))
+    assert evil not in html
+    assert "<img src=x" not in html
+    # the page still has exactly the scripts we put there: Leaflet and the map setup
+    assert html.count("</script>") == 2
+
+
+def test_map_points_are_sampled(data, monkeypatch):
+    import utils.report as report
+    monkeypatch.setattr(report, "MAX_MAP_POINTS", 10)
+    df, types = data
+    html = build_report(df, types, ReportOptions(focus="temperature", coordinates=("lat", "lon")))
+    assert "random sample of 10 of 40 points" in html

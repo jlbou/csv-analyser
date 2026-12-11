@@ -12,8 +12,10 @@ Privacy and safety:
 import base64
 import html
 import io
+import json
 from dataclasses import dataclass
 from datetime import datetime
+from pathlib import Path
 
 import matplotlib
 
@@ -30,6 +32,15 @@ MAX_COLUMN_CHARTS = 12
 MAX_CATEGORIES_FOR_CHART = 50   # a "top 15 of 14,387 titles" chart says nothing
 MIN_DATES_FOR_CHART = 10        # 3 scrape dates make a meaningless time line
 FOLD_TABLES_OVER = 15           # longer tables start folded (click to open)
+MAX_MAP_POINTS = 20_000         # more points make the file heavy and the map slow
+
+# Leaflet 1.9.4 (BSD-2-Clause, see vendor/leaflet/LICENSE), embedded so the
+# report loads no code from outside. Only the background map tiles need internet;
+# offline, the points still show on a plain background.
+_VENDOR = Path(__file__).parent / "vendor" / "leaflet"
+TILES_URL = "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png"
+TILES_ATTRIBUTION = ("&copy; <a href='https://www.openstreetmap.org/copyright'>OpenStreetMap</a> "
+                     "contributors &copy; <a href='https://carto.com/attributions'>CARTO</a>")
 CHART_DPI = 100
 
 
@@ -133,7 +144,69 @@ def _locations_section(df, options):
     if not options.coordinates:
         return ""
     lat, lon = options.coordinates
-    return f"<h2>Locations</h2>{_img(plot_locations(df, lat, lon, options.focus))}"
+    static = _img(plot_locations(df, lat, lon, options.focus))
+    return (f"<h2>Locations</h2>{interactive_map(df, lat, lon, options.focus)}"
+            f"<details><summary>Static version (no internet needed)</summary>{static}</details>")
+
+
+def interactive_map(df, lat, lon, focus=None) -> str:
+    """A zoomable map of the points (Leaflet), coloured like the app's map, with a legend."""
+    points = df[[lat, lon]].dropna().astype(float)
+    note = ""
+    if len(points) > MAX_MAP_POINTS:
+        note = f"<p class='note'>Showing a random sample of {MAX_MAP_POINTS:,} of {len(points):,} points.</p>"
+        points = points.sample(MAX_MAP_POINTS, random_state=0)
+
+    if focus:
+        values = df.loc[points.index, focus]
+        colors, legend = charts.color_bins(values, charts.SEQUENTIAL, charts.NO_VALUE)
+        values = values.astype(float).round(2).tolist()
+    else:
+        colors, legend, values = pd.Series(charts.SERIES, index=points.index), [], [None] * len(points)
+
+    palette = sorted(set(colors))
+    data = [[round(la, 5), round(lo, 5), palette.index(c), None if pd.isna(v) else v]
+            for la, lo, c, v in zip(points[lat], points[lon], colors, values)]
+    # draw points without a value first and the highest values last, so grey dots
+    # never hide coloured ones and the top 20% stays visible where points overlap
+    data.sort(key=lambda p: -1 if p[3] is None else p[3])
+    # Leaflet renders tooltips as HTML: the column name must be escaped here too.
+    payload = _json_for_script({"points": data, "palette": palette, "label": _e(focus or ""),
+                                "tiles": TILES_URL, "attribution": TILES_ATTRIBUTION})
+    legend_html = _map_legend(focus, legend, int(pd.isna(pd.Series(values)).sum()) if focus else 0)
+    return f"""{note}<style>{(_VENDOR / "leaflet.css").read_text()}</style>
+<div id="report-map" style="height:520px;border-radius:8px;background:#f2f2f2"></div>{legend_html}
+<script>{(_VENDOR / "leaflet.js").read_text()}</script>
+<script>(function () {{
+  var cfg = {payload};
+  var map = L.map("report-map", {{preferCanvas: true, scrollWheelZoom: false}});
+  L.tileLayer(cfg.tiles, {{attribution: cfg.attribution, maxZoom: 19, subdomains: "abcd"}}).addTo(map);
+  var renderer = L.canvas({{padding: 0.5}}), bounds = [];
+  cfg.points.forEach(function (p) {{
+    var m = L.circleMarker([p[0], p[1]], {{renderer: renderer, radius: 3, stroke: false,
+                                           fillColor: cfg.palette[p[2]], fillOpacity: 0.85}});
+    if (cfg.label && p[3] !== null) {{ m.bindTooltip(cfg.label + ": " + p[3].toLocaleString()); }}
+    m.addTo(map); bounds.push([p[0], p[1]]);
+  }});
+  if (bounds.length) {{ map.fitBounds(bounds, {{padding: [12, 12]}}); }}
+}})();</script>"""
+
+
+def _map_legend(focus, legend, missing):
+    if not legend:
+        return ""
+    def item(color, label):
+        return (f"<span class='key'><span class='dot' style='background:{color}'></span>{_e(label)}</span>")
+    items = [item(c, f"{format_number(lo)} – {format_number(hi)}") for c, lo, hi in legend]
+    if missing:
+        items.append(item(charts.NO_VALUE, f"no value ({missing:,})"))
+    return (f"<p class='legend'><b>{_e(focus)}</b> · light: lowest 20%, dark: highest 20%"
+            f"<br>{''.join(items)}</p>")
+
+
+def _json_for_script(obj) -> str:
+    """JSON safe to put inside <script>: no '</script>' can close the tag early."""
+    return json.dumps(obj).replace("</", "<\\/").replace("<!--", "<\\!--")
 
 
 def _correlation_section(df, types, options):
@@ -263,6 +336,9 @@ table.table th,table.table td{border-bottom:1px solid #eee;padding:6px 8px;text-
 table.table th{background:#f5f5f5}
 img{max-width:100%;display:block;margin:16px auto}
 details summary{cursor:pointer;color:#1f6feb;margin:8px 0}
+.legend{font-size:.85rem;color:#666;margin:8px 0}.legend b{color:#191919}
+.key{display:inline-flex;align-items:center;margin-right:16px}
+.dot{width:10px;height:10px;border-radius:50%;display:inline-block;margin-right:6px}
 .ok{color:#1b7f3b}.warn{color:#b26a00}.note{color:#666;font-size:.85rem}
 footer{margin-top:48px;color:#888;font-size:.8rem;border-top:1px solid #eee;padding-top:12px}
 """
