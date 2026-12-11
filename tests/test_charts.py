@@ -42,6 +42,7 @@ def test_relationship_charts(df, agg):
 
 def test_correlation(df):
     draw(charts.plot_correlation, df)
+    draw(charts.plot_target_correlation, df, "rain_mm")
 
 
 def test_charts_do_not_modify_input(df):
@@ -53,6 +54,7 @@ def test_charts_do_not_modify_input(df):
         (charts.plot_numeric_by_category, (df, "rain_mm", "station")),
         (charts.plot_numeric_over_time, (df, "rain_mm", "day")),
         (charts.plot_correlation, (df,)),
+        (charts.plot_target_correlation, (df, "temperature")),
     ]:
         draw(fn, *args)
     pd.testing.assert_frame_equal(df, original)
@@ -81,3 +83,17 @@ def test_demo_dataset_end_to_end():
     assert failed == {}
     draw(charts.plot_numeric_by_category, df, "total_purchase", "category")
     draw(charts.plot_numeric_over_time, df, "total_purchase", "purchase_date")
+
+
+def test_color_bins_and_legend():
+    values = pd.Series([10.0, 20.0, None, 30.0, 40.0, 50.0])
+    colors, legend = charts.color_bins(values, ["c1", "c2", "c3", "c4", "c5"], "grey")
+    assert colors.tolist() == ["c1", "c2", "grey", "c3", "c4", "c5"]
+    assert legend[0] == ("c1", 10.0, 10.0) and legend[-1] == ("c5", 50.0, 50.0)
+
+
+def test_color_bins_with_repeated_values_keeps_equal_groups():
+    values = pd.Series([100.0] * 60 + [150.0] * 30 + [900.0] * 10)
+    colors, legend = charts.color_bins(values, ["a", "b", "c", "d", "e"], "grey")
+    assert colors.value_counts().tolist() == [20] * 5
+    assert legend[-1][2] == 900.0

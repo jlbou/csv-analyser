@@ -93,13 +93,36 @@ def plot_numeric_over_time(df: pd.DataFrame, value: str, date: str, agg: str = "
 
 
 def plot_correlation(df: pd.DataFrame):
-    """Pearson correlation between numeric columns."""
+    """Spearman correlation between numeric columns (at most MAX_HEATMAP_COLUMNS)."""
     numeric = df.select_dtypes(include="number").iloc[:, :MAX_HEATMAP_COLUMNS].astype(float)
-    corr = numeric.corr()
-    size = max(5, 0.6 * len(corr.columns) + 2)
-    fig, ax = plt.subplots(figsize=(size, size * 0.8))
-    sb.heatmap(corr, annot=True, fmt=".2f", vmin=-1, vmax=1, cmap="RdBu_r", square=True, ax=ax)
-    ax.set_title("Correlation between numeric columns")
+    corr = numeric.corr(method="spearman")
+    n = len(corr.columns)
+    fig, ax = plt.subplots(figsize=(9, 7))
+    sb.heatmap(corr, annot=n <= 10, fmt=".2f", annot_kws={"size": 8}, vmin=-1, vmax=1,
+               cmap="RdBu_r", square=True, ax=ax, cbar_kws={"shrink": 0.7})
+    ax.tick_params(labelsize=8)
+    ax.set_title("Correlation between numeric columns (Spearman)")
+    fig.tight_layout()
+    return fig
+
+
+def plot_target_correlation(df: pd.DataFrame, target: str, top_n: int = TOP_N):
+    """Which numeric columns move together with the target, strongest first.
+
+    Spearman (rank) correlation: robust to outliers and to skewed columns such
+    as prices, and it catches any monotonic relationship, not only straight lines.
+    """
+    corr = spearman_with(df.select_dtypes(include="number"), target)
+    corr = corr.reindex(corr.abs().sort_values(ascending=False).index)
+    shown = corr.head(top_n)
+    fig, ax = plt.subplots(figsize=FIGSIZE)
+    colors = ["#b2182b" if v > 0 else "#2166ac" for v in shown.values]
+    ax.barh(shown.index.astype(str)[::-1], shown.values[::-1], color=colors[::-1])
+    ax.axvline(0, color="black", linewidth=0.8)
+    ax.set_xlim(-1, 1)
+    ax.set_title(_top_title(f"What moves with {target}", len(corr), top_n))
+    ax.set_xlabel("Spearman correlation (red: goes up together, blue: opposite)")
+    ax.tick_params(axis="y", labelsize=8)
     fig.tight_layout()
     return fig
 
@@ -107,6 +130,34 @@ def plot_correlation(df: pd.DataFrame):
 # ---------------------------------------------------------------- helpers
 
 _FREQ_NAMES = {"D": "day", "M": "month", "Y": "year"}
+
+
+def spearman_with(numeric: pd.DataFrame, target: str) -> pd.Series:
+    """Spearman correlation of every column with `target`, without scipy.
+
+    Spearman is Pearson computed on ranks, so rank first and correlate after.
+    """
+    ranks = numeric.astype(float).rank()
+    return ranks.drop(columns=[target]).corrwith(ranks[target]).dropna()
+
+
+def color_bins(values: pd.Series, colors: list[str], missing_color: str):
+    """Split values into len(colors) equal-sized groups (quantiles), low to high.
+
+    Returns the colour of every row (missing_color where the value is missing)
+    and the legend: one (colour, lowest value, highest value) per group.
+    Ranking first keeps the groups equal-sized even with many repeated values
+    (prices like 100 or 150); neighbouring groups may then share an edge value.
+    """
+    valid = values.dropna().astype(float)
+    row_colors = pd.Series(missing_color, index=values.index, dtype="object")
+    if valid.empty:
+        return row_colors, []
+    groups = pd.qcut(valid.rank(method="first"), q=min(len(colors), len(valid)), labels=False)
+    row_colors[valid.index] = groups.map(dict(enumerate(colors)))
+    legend = [(colors[g], float(valid[groups == g].min()), float(valid[groups == g].max()))
+              for g in sorted(groups.unique())]
+    return row_colors, legend
 
 
 def choose_frequency(dates: pd.Series) -> str:

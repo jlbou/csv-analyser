@@ -119,3 +119,51 @@ def test_apply_types_does_not_modify_raw():
     original = raw.copy()
     apply_types(raw, {"x": ColumnType.NUMERIC})
     pd.testing.assert_frame_equal(raw, original)
+
+
+# ------------------------------------------------- real-world formats (Airbnb)
+
+@pytest.mark.parametrize("values, expected", [
+    (("$274.00", "$1,234.50", "$12.81"), [274.0, 1234.5, 12.81]),   # Inside Airbnb prices
+    (("12 €", "1.234,50 €", "0,99 €"), [12.0, 1234.5, 0.99]),       # Spanish style with symbol
+    (("95%", "100%", "0%"), [95.0, 100.0, 0.0]),                    # rates
+])
+def test_currency_and_percentages(values, expected):
+    assert to_number(s(*values)).tolist() == expected
+
+
+def test_price_column_is_numeric():
+    assert infer_column_type(s("$274.00", "$45.10", None, "$1,020.00")) is ColumnType.NUMERIC
+
+
+def test_repeated_id_is_categorical():
+    # host_id: one host has several flats, so ids repeat and group rows
+    host_ids = s(*[str(i % 10) for i in range(40)])
+    assert infer_column_type(host_ids, name="host_id") is ColumnType.CATEGORICAL
+
+
+def test_constant_number_is_not_numeric():
+    assert infer_column_type(s(*["20260917041147"] * 30), name="scrape_id") is not ColumnType.NUMERIC
+    assert infer_column_type(s(*["7"] * 30), name="version") is ColumnType.CATEGORICAL
+
+
+def test_urls_are_identifiers():
+    urls = s(*[f"https://www.airbnb.com/users/show/{i}" for i in range(5)])
+    assert infer_column_type(urls) is ColumnType.IDENTIFIER
+
+
+def test_t_f_flags_are_categorical():
+    assert infer_column_type(s("t", "f", "f", "t")) is ColumnType.CATEGORICAL
+
+
+def test_find_coordinates():
+    from utils.types import find_coordinates
+    df = pd.DataFrame({"latitude": [41.4, 41.38], "longitude": [2.17, 2.15], "price": [100.0, 80.0]})
+    types = {c: ColumnType.NUMERIC for c in df.columns}
+    assert find_coordinates(df, types) == ("latitude", "longitude")
+
+
+def test_no_coordinates_when_values_out_of_range():
+    from utils.types import find_coordinates
+    df = pd.DataFrame({"lat": [400.0], "lon": [2.1]})
+    assert find_coordinates(df, {c: ColumnType.NUMERIC for c in df.columns}) is None

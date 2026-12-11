@@ -41,8 +41,14 @@ DATE_FORMATS = (
     "%m/%d/%Y",
 )
 
+LATITUDE_NAME_TOKENS = {"lat", "latitude"}
+LONGITUDE_NAME_TOKENS = {"lon", "lng", "long", "longitude"}
+URL_MIN_RATIO = 0.90
+
 _COMMA_DECIMAL = re.compile(r"^[+-]?\d{1,3}(\.\d{3})*(,\d+)?$|^[+-]?\d+(,\d+)?$")
-_BOOLEAN_VALUES = {"true", "false", "yes", "no", "sí", "si", "y", "n"}
+_THOUSANDS_COMMA = re.compile(r"^[+-]?\d{1,3}(,\d{3})+(\.\d+)?$")  # 1,234.56 (English style)
+_NOISE = r"[€$£¥\s\u00a0]"  # currency symbols and spaces, removed before parsing
+_BOOLEAN_VALUES = {"true", "false", "yes", "no", "sí", "si", "y", "n", "t", "f"}
 
 
 # ---------------------------------------------------------------- inference
@@ -57,20 +63,25 @@ def infer_column_type(raw: pd.Series, name: str = "") -> ColumnType:
     if values.empty:
         return ColumnType.CATEGORICAL
 
-    tokens = _name_tokens(name)
+    tokens = name_tokens(name)
     unique_ratio = values.nunique() / len(values)
     looks_unique = len(values) >= IDENTIFIER_MIN_ROWS and unique_ratio >= IDENTIFIER_MIN_UNIQUE_RATIO
 
     if _parse_ratio(to_number(values)) >= NUMERIC_MIN_RATIO:
-        if tokens & ID_NAME_TOKENS and looks_unique:
-            return ColumnType.IDENTIFIER
+        if tokens & ID_NAME_TOKENS:
+            # A unique id names a row; a repeated one (host_id) groups rows.
+            return ColumnType.IDENTIFIER if looks_unique else ColumnType.CATEGORICAL
         if tokens & CODE_NAME_TOKENS or _has_leading_zeros(values):
             return ColumnType.CATEGORICAL
+        if values.nunique() == 1:
+            return ColumnType.CATEGORICAL  # a constant has no mean worth showing
         return ColumnType.NUMERIC
 
     if _parse_ratio(to_datetime(values)) >= DATETIME_MIN_RATIO:
         return ColumnType.DATETIME
 
+    if values.str.match(r"^https?://").mean() >= URL_MIN_RATIO:
+        return ColumnType.IDENTIFIER
     if set(values.str.lower().unique()) <= _BOOLEAN_VALUES:
         return ColumnType.CATEGORICAL
     if looks_unique:
@@ -108,22 +119,34 @@ def apply_types(raw: pd.DataFrame, types: dict[str, ColumnType]) -> tuple[pd.Dat
 
 
 def to_number(series: pd.Series) -> pd.Series:
-    """Parse numbers written as 1234.5 or as 1.234,5 / 1234,5 (decimal comma).
+    """Parse numbers written in any of these styles:
 
-    The style is decided for the whole column, not per value, so a column never
-    mixes both interpretations: both are tried and the one that reads more
-    values wins (a tie, e.g. only integers, keeps the dot style).
+        1234.5   1234,5   1.234,5   1,234.5   $274.00   12 €   95%
+
+    Currency symbols, spaces and a trailing % are removed first ("95%" -> 95).
+    The style is then decided for the whole column, not per value, so a
+    column never mixes interpretations: every style is tried and the one that
+    reads more values wins. On a tie the order is dot, then decimal comma
+    (so an ambiguous "1,234" is read as 1.234).
     """
     text = series.astype("string").str.strip()
-    dot_style = pd.to_numeric(text, errors="coerce").astype("Float64")
+    text = text.str.replace(_NOISE, "", regex=True).str.replace(r"%$", "", regex=True)
+
+    dot_style = pd.to_numeric(text, errors="coerce")
 
     # Only values that really look like "1.234,5" are rewritten; anything else
     # (e.g. "2.5") stays unparsed in this interpretation instead of becoming 25.
     looks_comma = text.str.match(_COMMA_DECIMAL).fillna(False).astype(bool)
-    normalized = text.where(looks_comma).str.replace(".", "", regex=False).str.replace(",", ".", regex=False)
-    comma_style = pd.to_numeric(normalized, errors="coerce").astype("Float64")
+    comma = text.where(looks_comma).str.replace(".", "", regex=False).str.replace(",", ".", regex=False)
+    comma_style = pd.to_numeric(comma, errors="coerce")
 
-    return comma_style if comma_style.notna().sum() > dot_style.notna().sum() else dot_style
+    looks_thousands = text.str.match(_THOUSANDS_COMMA).fillna(False).astype(bool)
+    thousands = text.where(~looks_thousands, text.str.replace(",", "", regex=False))
+    thousands_style = pd.to_numeric(thousands, errors="coerce")
+
+    candidates = [dot_style, comma_style, thousands_style]
+    best = max(candidates, key=lambda parsed: parsed.notna().sum())  # max keeps the first on ties
+    return best.astype("Float64")
 
 
 def to_datetime(series: pd.Series) -> pd.Series:
@@ -135,6 +158,24 @@ def to_datetime(series: pd.Series) -> pd.Series:
         if parsed.notna().sum() > best.notna().sum():
             best = parsed
     return best
+
+
+# -------------------------------------------------------------- coordinates
+
+def find_coordinates(df: pd.DataFrame, types: dict[str, ColumnType]) -> tuple[str, str] | None:
+    """Return the (latitude, longitude) column names if the data has a valid pair."""
+    def candidates(tokens, limit):
+        return [
+            c for c in df.columns
+            if types.get(c) is ColumnType.NUMERIC
+            and name_tokens(str(c)) & tokens
+            and df[c].notna().any()
+            and df[c].dropna().astype(float).abs().le(limit).all()
+        ]
+
+    latitudes = candidates(LATITUDE_NAME_TOKENS, 90)
+    longitudes = candidates(LONGITUDE_NAME_TOKENS, 180)
+    return (latitudes[0], longitudes[0]) if latitudes and longitudes else None
 
 
 # ------------------------------------------------------------------ helpers
@@ -152,7 +193,7 @@ def _parse_ratio(parsed: pd.Series) -> float:
     return parsed.notna().mean() if len(parsed) else 0.0
 
 
-def _name_tokens(name: str) -> set[str]:
+def name_tokens(name: str) -> set[str]:
     return {t for t in re.split(r"[^a-z0-9]+", name.lower()) if t}
 
 

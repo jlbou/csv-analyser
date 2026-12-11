@@ -12,14 +12,17 @@ A small [Streamlit](https://streamlit.io/) app that takes any CSV file and produ
 
 - **Demo tab**: preloaded sample dataset (`data/clients_purchases.csv`) with a full analysis ready to explore.
 - **Try it yourself tab**: upload your own CSV and get the same analysis instantly.
-- **Any CSV in**: separator (`,` `;` tab `|`) and encoding (UTF-8, Windows-1252, Latin-1) are detected automatically, so files exported from a Spanish/European Excel work as-is.
-- **Column type detection**: every column is classified as numeric, categorical, datetime, identifier or free text. Decimal commas (`1.234,5`), day-first dates (`25/12/2023`) and codes with leading zeros (`08001`) are handled. Wrong guesses can be corrected from the app.
+- **Any CSV in**: separator (`,` `;` tab `|`) and encoding (UTF-8, Windows-1252, Latin-1) are detected automatically, so files exported from a Spanish/European Excel work as-is. Compressed `.csv.gz` files are accepted too.
+- **Column type detection**: every column is classified as numeric, categorical, datetime, identifier or free text. Decimal commas (`1.234,5`), prices with currency symbols (`$1,234.00`, `12 €`), percentages (`95%`), day-first dates (`25/12/2023`), codes with leading zeros (`08001`), URLs and repeated ids (`host_id`) are handled. Wrong guesses can be corrected from the app.
+- **Data quality report**: empty, constant and mostly-empty columns, duplicated rows, and values that break a column's scale (an 11,245 $ night, a flat with 127 beds, a 0 in a 1–5 rating).
+- **Focus column**: pick the number you want to explain (a price, a sales total; often guessed from the column name) and the app ranks what moves with it.
+- **Map**: when the data has latitude/longitude, points are drawn on a map, coloured by the focus column.
 - **Automatic summary**: row/column counts, duplicate count, missing values per column, and descriptive statistics.
 - **Column inspector**: pick any column and see its data type, unique values and most frequent values, plus mean/median/mode for numbers and first/last date for dates.
 - **Charts chosen by column type, not by column name**:
   - numeric → histogram + boxplot; categorical → most frequent values; date → rows over time
   - **Relationships**: pick a numeric value, a categorical or date column to group by, and an aggregation (mean, sum, median, count)
-  - **Correlation** heatmap when there are two or more numeric columns
+  - **Correlation** heatmap (Spearman) when there are two or more numeric columns; with many columns, the 15 most related to the focus column
   - Long category lists are cut to the top 15, and the time period (day/month/year) adapts to the date range
 - **Graceful error handling**: empty, malformed or oversized files and values that can't be converted show a clear message instead of crashing the app.
 
@@ -32,6 +35,7 @@ CSV Analyzer/
 ├── utils/
 │   ├── loader.py            # CSV loading: separator/encoding detection, clear errors
 │   ├── types.py             # Column type inference and conversion
+│   ├── quality.py           # Data quality report
 │   ├── analysis.py          # Summary statistics and column inspection
 │   └── charts.py             # Charts by column type (Matplotlib/Seaborn)
 ├── data/
@@ -83,7 +87,8 @@ This is a portfolio/demo project, not a production tool. A few trade-offs worth 
 - Time charts don't flag incomplete periods: if the data ends mid-month, the last point covers only part of that month.
 - Identifier and free-text columns get no chart (there is no meaningful one without text analysis).
 - Only file reading is cached: statistics and charts are still recomputed on every interaction (e.g. selecting a different column). Fine for small files, slower on large ones.
-- Separator and encoding are detected automatically (`,` `;` tab `|`; UTF-8, Windows-1252, Latin-1), but detection can be wrong on unusual files, and there is no manual override yet. Files are limited to 50 MB.
+- Separator and encoding are detected automatically (`,` `;` tab `|`; UTF-8, Windows-1252, Latin-1), but detection can be wrong on unusual files, and there is no manual override yet. Files are limited to 50 MB once decompressed (a 40 MB, 90-column file takes about 10 s to analyse).
+- "Extreme values" are a heuristic (more than 3× the 99th percentile, zeros or negatives where the rest of the column has none). They point at values worth checking, not at confirmed errors.
 - The Streamlit UI itself is only checked manually; the logic behind it (loading, type detection, analysis, charts) has automated tests.
 
 ## Deployment note

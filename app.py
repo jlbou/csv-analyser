@@ -28,7 +28,8 @@ with user: # USER
 
     st.text("Upload any CSV with a header row. Separator, encoding and column types are detected automatically.")
 
-    uploaded_file = st.file_uploader("Upload your CSV file here.", type="csv")
+    uploaded_file = st.file_uploader("Upload your CSV file here (.csv, .tsv, .txt or .csv.gz).",
+                                     type=["csv", "tsv", "txt", "gz"])
     if uploaded_file is not None:
         try:
             loaded = cached_load(uploaded_file.getvalue())

@@ -65,3 +65,25 @@ def test_unusable_files_raise_clear_errors(content, message):
 def test_missing_path():
     with pytest.raises(CSVLoadError, match="not found"):
         load_csv("does/not/exist.csv")
+
+
+def test_gzip_file():
+    import gzip
+    loaded = load_csv(gzip.compress(b"a;b\n1;2\n3;4\n"))
+    assert loaded.separator == ";"
+    assert len(loaded.df) == 2
+
+
+def test_gzip_bomb_is_rejected(monkeypatch):
+    import gzip
+    import utils.loader as loader
+    monkeypatch.setattr(loader, "MAX_FILE_BYTES", 1000)
+    bomb = gzip.compress(b"a,b\n" + b"1,2\n" * 10_000)  # small compressed, 40 KB decompressed
+    assert len(bomb) < 1000
+    with pytest.raises(CSVLoadError, match="larger than"):
+        load_csv(bomb)
+
+
+def test_damaged_gzip():
+    with pytest.raises(CSVLoadError, match="damaged"):
+        load_csv(b"\x1f\x8b" + b"not really gzip")

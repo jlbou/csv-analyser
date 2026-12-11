@@ -8,6 +8,7 @@ This module does not depend on Streamlit, so the same logic can be reused
 behind another interface (an API, a CLI...).
 """
 import csv
+import gzip
 import io
 from dataclasses import dataclass
 from pathlib import Path
@@ -20,7 +21,8 @@ import pandas as pd
 ENCODINGS = ("utf-8-sig", "cp1252", "latin-1")
 SEPARATORS = ",;\t|"
 SNIFF_SAMPLE_CHARS = 64 * 1024
-MAX_FILE_BYTES = 50 * 1024 * 1024  # 50 MB
+MAX_FILE_BYTES = 50 * 1024 * 1024  # 50 MB, once decompressed
+GZIP_MAGIC = b"\x1f\x8b"
 
 
 class CSVLoadError(Exception):
@@ -37,6 +39,14 @@ class LoadedCSV:
 def load_csv(source) -> LoadedCSV:
     """Read a CSV from a path, raw bytes or a file-like object (e.g. a Streamlit upload)."""
     raw = _read_bytes(source)
+    if raw[:2] == GZIP_MAGIC:  # .csv.gz, as published by many open-data sites
+        try:
+            # Read at most one byte past the limit: a tiny file that expands to
+            # gigabytes (a "gzip bomb") must not exhaust the server's memory.
+            with gzip.GzipFile(fileobj=io.BytesIO(raw)) as f:
+                raw = f.read(MAX_FILE_BYTES + 1)
+        except (OSError, EOFError) as e:
+            raise CSVLoadError("The compressed file is damaged.") from e
     if len(raw) > MAX_FILE_BYTES:
         raise CSVLoadError(f"The file is larger than {MAX_FILE_BYTES // (1024 * 1024)} MB.")
     if not raw.strip():

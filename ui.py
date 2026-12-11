@@ -1,14 +1,24 @@
+import html
+
 import matplotlib.pyplot as plt
 import pandas as pd
 import streamlit as st
 
 from utils.analysis import get_summary, get_column_info
-from utils.charts import (AGGREGATIONS, plot_correlation, plot_counts_over_time, plot_numeric_by_category,
-                          plot_numeric_distribution, plot_numeric_over_time, plot_top_categories)
-from utils.types import ColumnType, apply_types, infer_column_types
+from utils.charts import (AGGREGATIONS, MAX_HEATMAP_COLUMNS, TOP_N, color_bins, plot_correlation, spearman_with, plot_counts_over_time,
+                          plot_numeric_by_category, plot_numeric_distribution, plot_numeric_over_time,
+                          plot_target_correlation, plot_top_categories)
+from utils.quality import format_number, quality_report
+from utils.types import ColumnType, name_tokens, apply_types, find_coordinates, infer_column_types
 
 TYPE_OPTIONS = [t.value for t in ColumnType]
 CHARTABLE = {ColumnType.NUMERIC, ColumnType.CATEGORICAL, ColumnType.DATETIME}
+EXPAND_TYPES_UP_TO = 20  # more columns than this: the type table starts collapsed
+NO_FOCUS = "(none)"
+# Words that usually name the column people want to explain, most telling first.
+FOCUS_NAME_HINTS = ["total", "revenue", "sales", "amount", "price", "cost", "income", "salary"]
+MAP_COLORS = ["#fde0c5", "#facba6", "#f59e72", "#e8603c", "#b3311b"]  # low -> high
+MAP_NO_VALUE = "#9e9e9e"
 
 
 def show_figure(fig):
@@ -37,13 +47,15 @@ def render_type_editor(raw, key_prefix):
 
     st.subheader("Column types")
     st.caption("Detected automatically. If a guess is wrong (e.g. a postal code read as a number), change it here.")
+    container = st.expander(f"Show and edit the {len(raw.columns)} column types",
+                            expanded=len(raw.columns) <= EXPAND_TYPES_UP_TO)
 
     table = pd.DataFrame({
         "column": list(raw.columns),
         "type": [detected[c].value for c in raw.columns],
         "example": [_first_value(raw[c]) for c in raw.columns],
     })
-    edited = st.data_editor(
+    edited = container.data_editor(
         table,
         key=f"{key_prefix}_types",
         hide_index=True,
@@ -62,11 +74,17 @@ def render_analysis(raw, key_prefix=""):
         st.warning(f"{count} value(s) in '{column}' could not be read as {types[column].value} and were left empty.")
 
     summary = get_summary(df)
+    quality = cached_quality(df, types)
 
-    col1, col2, col3 = st.columns(3)
-    col1.metric("Rows", summary['Number of rows'])
+    col1, col2, col3, col4 = st.columns(4)
+    col1.metric("Rows", f"{summary['Number of rows']:,}")
     col2.metric("Columns", summary['Number of columns'])
     col3.metric("Duplicates", summary['Number of duplicated'])
+    col4.metric("Columns to review", len(quality))
+
+    render_quality(quality, summary['Number of duplicated'])
+
+    focus = render_focus_picker(df, types, key_prefix)
 
     st.subheader("Statistics")
     if summary['Statistics'] is None:
@@ -77,20 +95,84 @@ def render_analysis(raw, key_prefix=""):
     st.subheader("Column information")
     columns = list(df.columns)
     # Start on a column that has a chart, not on an id column.
-    first_chartable = next((i for i, c in enumerate(columns) if types[c] in CHARTABLE), 0)
+    first_chartable = next((i for i, c in enumerate(columns)
+                            if types[c] in CHARTABLE and df[c].nunique() > 1), 0)
     column = st.selectbox("Select a column", columns, index=first_chartable, key=f"{key_prefix}_column_select")
     info_col, chart_col = st.columns([1, 2])
     info_col.write(get_column_info(df, column))
     with chart_col:
         render_column_chart(df[column], types[column])
 
-    st.subheader("Missing values")
-    if summary['Number of missing values']:
-        st.dataframe(summary['Number of missing values'])
-    else:
-        st.write("No missing values.")
+    coordinates = find_coordinates(df, types)
+    if coordinates:
+        render_map(df, *coordinates, focus)
 
-    render_relationships(df, types, key_prefix)
+    if focus:
+        st.subheader(f"What moves with {focus}")
+        show_figure(plot_target_correlation(df, focus))
+
+    render_relationships(df, types, key_prefix, focus, exclude=coordinates or ())
+
+
+@st.cache_data(show_spinner=False)
+def cached_quality(df, types):
+    return quality_report(df, types)
+
+
+def render_quality(quality, duplicates):
+    st.subheader("Data quality")
+    if quality.empty and not duplicates:
+        st.success("No issues found: no missing values, empty or constant columns, extreme values or duplicated rows.")
+        return
+    if duplicates:
+        st.warning(f"{duplicates} duplicated row(s).")
+    if not quality.empty:
+        st.dataframe(quality, hide_index=True,
+                     column_config={"missing": st.column_config.ProgressColumn(
+                         "missing (%)", min_value=0, max_value=100, format="%.1f")})
+
+
+def render_focus_picker(df, types, key_prefix):
+    """Optional numeric column the user wants to explain (a price, a sales amount...)."""
+    numeric = _columns_of(df, types, ColumnType.NUMERIC)
+    if len(numeric) < 2:
+        return None
+    options = [NO_FOCUS, *numeric]
+    guess = _guess_focus(numeric)
+    choice = st.selectbox("Focus column: what do you want to explain?", options,
+                          index=options.index(guess), key=f"{key_prefix}_focus",
+                          help="The charts below put this column first (e.g. a price or a sales amount).")
+    return None if choice == NO_FOCUS else choice
+
+
+def render_map(df, lat, lon, focus):
+    """Points on a map; coloured by the focus column when there is one, with a legend."""
+    st.subheader("Map")
+    points = df[[lat, lon]].dropna().astype(float).rename(columns={lat: "lat", lon: "lon"})
+    if focus:
+        values = df.loc[points.index, focus]
+        points["color"], legend = color_bins(values, MAP_COLORS, MAP_NO_VALUE)
+    else:
+        points["color"], legend = MAP_COLORS[2], []
+    st.map(points, latitude="lat", longitude="lon", color="color", size=12)
+    if legend:
+        missing = int(values.isna().sum())
+        _map_legend(focus, legend, missing)
+
+
+def _map_legend(focus, legend, missing):
+    """st.map has no legend of its own, so draw one with the real value ranges."""
+    def item(color, label):
+        return (f"<span style='display:inline-flex;align-items:center;margin-right:16px'>"
+                f"<span style='width:12px;height:12px;border-radius:50%;background:{color};"
+                f"display:inline-block;margin-right:6px'></span>{label}</span>")
+
+    items = [item(color, f"{format_number(low)} – {format_number(high)}") for color, low, high in legend]
+    if missing:
+        items.append(item(MAP_NO_VALUE, f"no value ({missing:,})"))
+    # The column name comes from the user's file: escape it before putting it in HTML.
+    st.markdown(f"<div style='font-size:0.85rem'><b>{html.escape(str(focus))}</b> (each colour = 20% of the points)"
+                f"<br>{''.join(items)}</div>", unsafe_allow_html=True)
 
 
 def render_column_chart(series, column_type):
@@ -107,9 +189,9 @@ def render_column_chart(series, column_type):
         st.info(f"No chart for {column_type.value} columns: almost every value is different.")
 
 
-def render_relationships(df, types, key_prefix):
+def render_relationships(df, types, key_prefix, focus=None, exclude=()):
     """Let the user cross a numeric column with a categorical or date column."""
-    numeric = _columns_of(df, types, ColumnType.NUMERIC)
+    numeric = [c for c in _columns_of(df, types, ColumnType.NUMERIC) if c not in exclude]
     groups = _columns_of(df, types, ColumnType.CATEGORICAL) + _columns_of(df, types, ColumnType.DATETIME)
 
     st.subheader("Relationships")
@@ -117,7 +199,8 @@ def render_relationships(df, types, key_prefix):
         st.info("Needs at least one numeric column and one categorical or date column.")
     else:
         c1, c2, c3 = st.columns(3)
-        value = c1.selectbox("Value", numeric, index=numeric.index(_default_value(df, numeric)),
+        default = focus if focus in numeric else _default_value(df, numeric)
+        value = c1.selectbox("Value", numeric, index=numeric.index(default),
                              key=f"{key_prefix}_rel_value")
         group = c2.selectbox("Grouped by", groups, index=groups.index(_default_group(df, types, groups)),
                              key=f"{key_prefix}_rel_group")
@@ -130,7 +213,11 @@ def render_relationships(df, types, key_prefix):
 
     if len(numeric) >= 2:
         st.subheader("Correlation")
-        show_figure(plot_correlation(df[numeric]))
+        shown = _heatmap_columns(df, numeric, focus)
+        if len(shown) < len(numeric):
+            st.caption(f"Showing {len(shown)} of {len(numeric)} numeric columns"
+                       + (f": the ones most related to {focus}." if focus else ". Pick a focus column to choose them."))
+        show_figure(plot_correlation(df[shown]))
 
 
 def _columns_of(df, types, column_type):
@@ -143,11 +230,34 @@ def _default_value(df, numeric):
 
 
 def _default_group(df, types, groups):
-    # Prefer a categorical column with few distinct values: it gives a readable chart.
-    categorical = [c for c in groups if types[c] is ColumnType.CATEGORICAL and 2 <= df[c].nunique() <= 15]
+    # The categorical column with the most groups that still fit in one readable chart
+    # (districts, room types...); binary flags like yes/no say less.
+    categorical = [c for c in groups if types[c] is ColumnType.CATEGORICAL and 2 <= df[c].nunique() <= TOP_N]
     if categorical:
-        return min(categorical, key=lambda c: df[c].nunique())
+        return max(categorical, key=lambda c: df[c].nunique())
     return groups[0]
+
+
+def _guess_focus(numeric):
+    """A column named exactly like a hint ("price") wins; then the first hint found in a name."""
+    for hint in FOCUS_NAME_HINTS:
+        if hint in numeric:
+            return hint
+    for hint in FOCUS_NAME_HINTS:
+        match = next((c for c in numeric if hint in name_tokens(c)), None)
+        if match:
+            return match
+    return NO_FOCUS
+
+
+def _heatmap_columns(df, numeric, focus):
+    if len(numeric) <= MAX_HEATMAP_COLUMNS:
+        return numeric
+    if focus:
+        ranked = spearman_with(df[numeric], focus).abs()
+        others = ranked.sort_values(ascending=False).index[: MAX_HEATMAP_COLUMNS - 1]
+        return [focus, *others]
+    return numeric[:MAX_HEATMAP_COLUMNS]
 
 
 def _first_value(series):
