@@ -64,7 +64,7 @@ def test_top_categories_are_capped():
     many = pd.Series([f"label{i}" for i in range(40)], name="label")
     fig = charts.plot_top_categories(many, top_n=10)
     assert len(fig.axes[0].patches) == 10
-    assert "top 10 of 40" in fig.axes[0].get_title()
+    assert "top 10 of 40" in fig.axes[0].get_title(loc="left")
     plt.close(fig)
 
 
@@ -97,3 +97,26 @@ def test_color_bins_with_repeated_values_keeps_equal_groups():
     colors, legend = charts.color_bins(values, ["a", "b", "c", "d", "e"], "grey")
     assert colors.value_counts().tolist() == [20] * 5
     assert legend[-1][2] == 900.0
+
+
+def test_labels_of_one_chart_share_precision():
+    from utils.charts import _shared_decimals, compact
+    values = [233.0, 77.9, 74.03]
+    d = _shared_decimals(values)
+    assert [compact(v, d) for v in values] == ["233", "78", "74"]
+    assert _shared_decimals([4.73, 3.1]) == 2
+
+
+def test_integer_histogram_has_one_bar_per_value():
+    fig = charts.plot_numeric_distribution(pd.Series([1.0, 2.0, 2.0, 3.0, 3.0, 3.0], name="beds"))
+    assert len(fig.axes[0].patches) == 3
+    plt.close(fig)
+
+
+def test_long_tail_is_cut_and_reported():
+    values = pd.Series([float(v) for v in range(50, 250)] + [11_245.0], name="price")
+    fig = charts.plot_numeric_distribution(values)
+    subtitle = " ".join(t.get_text() for t in fig.axes[0].texts)
+    assert "not drawn" in subtitle and "max 11.2K" in subtitle
+    assert fig.axes[0].get_xlim()[1] < 1000
+    plt.close(fig)

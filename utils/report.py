@@ -199,24 +199,24 @@ def _chart_worthy_columns(df, types, focus):
 def plot_locations(df, lat, lon, focus=None):
     """Static stand-in for the interactive map: a map needs internet, the report doesn't."""
     points = df[[lat, lon]].dropna().astype(float)
-    fig, ax = plt.subplots(figsize=(7, 6))
+    fig, ax = plt.subplots(figsize=(8, 6.5))
     if focus:
-        colors, legend = charts.color_bins(df.loc[points.index, focus], _MAP_COLORS, "#bdbdbd")
-        ax.scatter(points[lon], points[lat], c=colors.tolist(), s=4, alpha=0.8, linewidths=0)
-        handles = [plt.Line2D([], [], marker="o", linestyle="", color=c,
+        colors, legend = charts.color_bins(df.loc[points.index, focus], charts.SEQUENTIAL, charts.NO_VALUE)
+        ax.scatter(points[lon], points[lat], c=colors.tolist(), s=5, linewidths=0)
+        handles = [plt.Line2D([], [], marker="o", linestyle="", color=c, markersize=7,
                               label=f"{format_number(low)} – {format_number(high)}") for c, low, high in legend]
-        ax.legend(handles=handles, title=focus, fontsize=8, title_fontsize=9, loc="best")
+        ax.legend(handles=handles, title=focus, loc="upper left", fontsize=8, title_fontsize=8.5,
+                  alignment="left")
+        subtitle = f"Each dot is a row · coloured by {focus}: light = lowest 20%, dark = highest 20%"
     else:
-        ax.scatter(points[lon], points[lat], s=4, alpha=0.6, linewidths=0)
+        ax.scatter(points[lon], points[lat], s=5, linewidths=0, color=charts.SERIES, alpha=0.6)
+        subtitle = "Each dot is a row"
+    ax.set_aspect("equal", adjustable="datalim")
+    ax.grid(True)
     ax.set_xlabel(lon)
     ax.set_ylabel(lat)
-    ax.set_aspect("equal", adjustable="datalim")
-    ax.set_title("Locations" + (f" coloured by {focus}" if focus else ""))
-    fig.tight_layout()
+    charts._header(ax, f"{focus} by location" if focus else "Where the rows are", subtitle)
     return fig
-
-
-_MAP_COLORS = ["#fde0c5", "#facba6", "#f59e72", "#e8603c", "#b3311b"]
 
 
 # ----------------------------------------------------------------- helpers

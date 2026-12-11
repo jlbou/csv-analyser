@@ -20,8 +20,8 @@ A small [Streamlit](https://streamlit.io/) app that takes any CSV file and produ
 - **HTML report**: one self-contained file (summary, data quality, focus charts, correlation, locations and the most relevant columns) that opens offline and can be emailed. Identifier columns (emails, phones, ids) never show values in the report.
 - **Automatic summary**: row/column counts, duplicate count, missing values per column, and descriptive statistics.
 - **Column inspector**: pick any column and see its data type, unique values and most frequent values, plus mean/median/mode for numbers and first/last date for dates.
-- **Charts chosen by column type, not by column name**:
-  - numeric → histogram + boxplot; categorical → most frequent values; date → rows over time
+- **Charts chosen by column type, not by column name**, in one consistent, colour-checked style (one series colour, hairline grid, values printed on the bars, a one-line reading guide under every title):
+  - numeric → histogram + boxplot (a long tail beyond the 99th percentile is cut and reported in the subtitle); categorical → most frequent values; date → rows over time
   - **Relationships**: pick a numeric value, a categorical or date column to group by, and an aggregation (mean, sum, median, count)
   - **Correlation** heatmap (Spearman) when there are two or more numeric columns; with many columns, the 15 most related to the focus column
   - Long category lists are cut to the top 15, and the time period (day/month/year) adapts to the date range

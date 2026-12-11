@@ -6,7 +6,7 @@ import pandas as pd
 import streamlit as st
 
 from utils.analysis import get_summary, get_column_info
-from utils.charts import (AGGREGATIONS, MAX_HEATMAP_COLUMNS, TOP_N, color_bins, plot_correlation, spearman_with, plot_counts_over_time,
+from utils.charts import (AGGREGATIONS, MAX_HEATMAP_COLUMNS, NO_VALUE, SEQUENTIAL, TOP_N, color_bins, plot_correlation, spearman_with, plot_counts_over_time,
                           plot_numeric_by_category, plot_numeric_distribution, plot_numeric_over_time,
                           plot_target_correlation, plot_top_categories)
 from utils.quality import format_number, quality_report
@@ -19,8 +19,8 @@ EXPAND_TYPES_UP_TO = 20  # more columns than this: the type table starts collaps
 NO_FOCUS = "(none)"
 # Words that usually name the column people want to explain, most telling first.
 FOCUS_NAME_HINTS = ["total", "revenue", "sales", "amount", "price", "cost", "income", "salary"]
-MAP_COLORS = ["#fde0c5", "#facba6", "#f59e72", "#e8603c", "#b3311b"]  # low -> high
-MAP_NO_VALUE = "#9e9e9e"
+MAP_COLORS = SEQUENTIAL       # one hue, light (low) to dark (high); validated ordinal ramp
+MAP_NO_VALUE = NO_VALUE
 
 
 def show_figure(fig):
@@ -195,7 +195,7 @@ def _map_legend(focus, legend, missing):
     if missing:
         items.append(item(MAP_NO_VALUE, f"no value ({missing:,})"))
     # The column name comes from the user's file: escape it before putting it in HTML.
-    st.markdown(f"<div style='font-size:0.85rem'><b>{html.escape(str(focus))}</b> (each colour = 20% of the points)"
+    st.markdown(f"<div style='font-size:0.85rem'><b>{html.escape(str(focus))}</b> (light: lowest 20%, dark: highest 20%)"
                 f"<br>{''.join(items)}</div>", unsafe_allow_html=True)
 
 
