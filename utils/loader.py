@@ -1,5 +1,9 @@
 """Load CSV files whose separator and encoding are not known in advance.
 
+Every column is read as text: deciding what a column really is (number, date,
+code...) is the job of utils.types, so that nothing is lost at read time
+(e.g. the leading zero of postal code 08001).
+
 This module does not depend on Streamlit, so the same logic can be reused
 behind another interface (an API, a CLI...).
 """
@@ -42,7 +46,7 @@ def load_csv(source) -> LoadedCSV:
     separator = _detect_separator(text)
 
     try:
-        df = pd.read_csv(io.StringIO(text), sep=separator)
+        df = pd.read_csv(io.StringIO(text), sep=separator, dtype=str)
     except pd.errors.EmptyDataError as e:
         raise CSVLoadError("The file has no columns.") from e
     except pd.errors.ParserError as e:
