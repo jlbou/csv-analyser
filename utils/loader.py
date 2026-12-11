@@ -1,11 +1,85 @@
+"""Load CSV files whose separator and encoding are not known in advance.
+
+This module does not depend on Streamlit, so the same logic can be reused
+behind another interface (an API, a CLI...).
+"""
+import csv
+import io
+from dataclasses import dataclass
+from pathlib import Path
+
 import pandas as pd
 
-def load_csv(path):
-    """Function to load csv file and return a pandas dataframe"""
+# Tried in order. utf-8-sig also handles the BOM that Excel adds when it
+# exports "CSV UTF-8". cp1252 covers files exported by Excel on Spanish /
+# Western European Windows. latin-1 never fails to decode, so it is the last resort.
+ENCODINGS = ("utf-8-sig", "cp1252", "latin-1")
+SEPARATORS = ",;\t|"
+SNIFF_SAMPLE_CHARS = 64 * 1024
+MAX_FILE_BYTES = 50 * 1024 * 1024  # 50 MB
+
+
+class CSVLoadError(Exception):
+    """The file could not be turned into a table. The message is safe to show to users."""
+
+
+@dataclass
+class LoadedCSV:
+    df: pd.DataFrame
+    encoding: str
+    separator: str
+
+
+def load_csv(source) -> LoadedCSV:
+    """Read a CSV from a path, raw bytes or a file-like object (e.g. a Streamlit upload)."""
+    raw = _read_bytes(source)
+    if len(raw) > MAX_FILE_BYTES:
+        raise CSVLoadError(f"The file is larger than {MAX_FILE_BYTES // (1024 * 1024)} MB.")
+    if not raw.strip():
+        raise CSVLoadError("The file is empty.")
+
+    text, encoding = _decode(raw)
+    separator = _detect_separator(text)
+
     try:
-        df = pd.read_csv(path)
-        return df
-    except FileNotFoundError:
-        raise FileNotFoundError(f'File {path} not found')
-    except pd.errors.ParserError:
-        raise Exception('Error while reading file')
+        df = pd.read_csv(io.StringIO(text), sep=separator)
+    except pd.errors.EmptyDataError as e:
+        raise CSVLoadError("The file has no columns.") from e
+    except pd.errors.ParserError as e:
+        raise CSVLoadError(f"The file is not a valid CSV: {e}") from e
+
+    if df.empty:
+        raise CSVLoadError("The file has a header but no data rows.")
+
+    return LoadedCSV(df=df, encoding=encoding, separator=separator)
+
+
+def _read_bytes(source) -> bytes:
+    if isinstance(source, bytes):
+        return source
+    if isinstance(source, (str, Path)):
+        try:
+            return Path(source).read_bytes()
+        except FileNotFoundError as e:
+            raise CSVLoadError(f"File {source} not found.") from e
+    if hasattr(source, "getvalue"):  # Streamlit UploadedFile, io.BytesIO
+        return source.getvalue()
+    return source.read()
+
+
+def _decode(raw: bytes) -> tuple[str, str]:
+    for encoding in ENCODINGS:
+        try:
+            return raw.decode(encoding), encoding
+        except UnicodeDecodeError:
+            continue
+    raise CSVLoadError("Could not detect the file encoding.")  # unreachable with latin-1, kept as a guard
+
+
+def _detect_separator(text: str) -> str:
+    sample = text[:SNIFF_SAMPLE_CHARS]
+    try:
+        return csv.Sniffer().sniff(sample, delimiters=SEPARATORS).delimiter
+    except csv.Error:
+        # A single-column file has no separator to find; a comma is the safe default.
+        return ","

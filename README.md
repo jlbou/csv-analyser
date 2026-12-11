@@ -24,7 +24,7 @@ CSV Analyzer/
 ├── app.py                  # Streamlit entry point
 ├── ui.py                   # Shared rendering logic for both tabs
 ├── utils/
-│   ├── loader.py            # CSV loading with error handling
+│   ├── loader.py            # CSV loading: separator/encoding detection, clear errors
 │   ├── analysis.py          # Summary statistics and column inspection
 │   └── charts.py             # Matplotlib/Seaborn chart generation
 ├── data/
@@ -74,7 +74,9 @@ This is a portfolio/demo project, not a production tool. A few trade-offs worth 
 - Column validation checks that required columns **exist**, but not that they contain the expected data type (e.g. a text column named `age` won't raise an error, it will just produce a meaningless chart).
 - Column names must match exactly (`age`, `category`, `region`, `total_purchase`, `purchase_date`, `quantity`, lowercase, no synonyms). There's no column mapping step, so a CSV using different naming conventions won't be recognized even if the data itself is equivalent.
 - When a column has more than one mode (a tie), only one value is shown, picked arbitrarily by pandas, not flagged as a tie.
-- No caching: the CSV is read and every statistic/chart is recomputed on every interaction (e.g. selecting a different column), not just on file upload. This is fine for small files but will get slow on large ones.
+- Only file reading is cached: statistics and charts are still recomputed on every interaction (e.g. selecting a different column). Fine for small files, slower on large ones.
+- Separator and encoding are detected automatically (`,` `;` tab `|`; UTF-8, Windows-1252, Latin-1), but detection can be wrong on unusual files, and there is no manual override yet. Files are limited to 50 MB.
+- Decimal commas (`1,5`) are read as text, not numbers.
 - Test coverage is still small: the analysis functions and the main chart side effect are covered, but the Streamlit UI and most charts are only checked manually.
 
 ## Deployment note
