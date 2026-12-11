@@ -131,3 +131,11 @@ def test_map_points_are_sampled(data, monkeypatch):
     df, types = data
     html = build_report(df, types, ReportOptions(focus="temperature", coordinates=("lat", "lon")))
     assert "random sample of 10 of 40 points" in html
+
+
+def test_map_uses_keyless_esri_tiles_with_credits(data):
+    df, types = data
+    html = build_report(df, types, ReportOptions(focus="temperature", coordinates=("lat", "lon")))
+    assert "World_Light_Gray_Base" in html and "World_Light_Gray_Reference" in html
+    assert "cartocdn" not in html  # needs an API key: the map showed "API KEY REQUIRED"
+    assert "Sources: Esri" in html and "OpenStreetMap" in html

@@ -38,9 +38,16 @@ MAX_MAP_POINTS = 20_000         # more points make the file heavy and the map sl
 # report loads no code from outside. Only the background map tiles need internet;
 # offline, the points still show on a plain background.
 _VENDOR = Path(__file__).parent / "vendor" / "leaflet"
-TILES_URL = "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png"
-TILES_ATTRIBUTION = ("&copy; <a href='https://www.openstreetmap.org/copyright'>OpenStreetMap</a> "
-                     "contributors &copy; <a href='https://carto.com/attributions'>CARTO</a>")
+# Esri World Light Gray Canvas: free, no API key, works from a file opened locally
+# (CARTO now refuses requests without a key). Base = streets; reference = place
+# and neighbourhood names, drawn above the points so they stay readable.
+_ESRI = "https://{s}.arcgisonline.com/ArcGIS/rest/services/Canvas"
+TILES_URL = _ESRI + "/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}"
+LABELS_URL = _ESRI + "/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}"
+TILES_MAX_ZOOM = 16  # deepest zoom Esri serves these layers at; Leaflet upscales beyond
+TILES_ATTRIBUTION = ("Sources: Esri, HERE, Garmin, &copy; "
+                     "<a href='https://www.openstreetmap.org/copyright'>OpenStreetMap</a> contributors, "
+                     "and the GIS user community")
 CHART_DPI = 100
 
 
@@ -172,15 +179,21 @@ def interactive_map(df, lat, lon, focus=None) -> str:
     data.sort(key=lambda p: -1 if p[3] is None else p[3])
     # Leaflet renders tooltips as HTML: the column name must be escaped here too.
     payload = _json_for_script({"points": data, "palette": palette, "label": _e(focus or ""),
-                                "tiles": TILES_URL, "attribution": TILES_ATTRIBUTION})
+                                "tiles": TILES_URL, "labels": LABELS_URL, "nativeZoom": TILES_MAX_ZOOM,
+                                "attribution": TILES_ATTRIBUTION})
     legend_html = _map_legend(focus, legend, int(pd.isna(pd.Series(values)).sum()) if focus else 0)
     return f"""{note}<style>{(_VENDOR / "leaflet.css").read_text()}</style>
 <div id="report-map" style="height:520px;border-radius:8px;background:#f2f2f2"></div>{legend_html}
 <script>{(_VENDOR / "leaflet.js").read_text()}</script>
 <script>(function () {{
   var cfg = {payload};
-  var map = L.map("report-map", {{preferCanvas: true, scrollWheelZoom: false}});
-  L.tileLayer(cfg.tiles, {{attribution: cfg.attribution, maxZoom: 19, subdomains: "abcd"}}).addTo(map);
+  var map = L.map("report-map", {{preferCanvas: true, scrollWheelZoom: false, maxZoom: 18}});
+  var tiles = {{maxNativeZoom: cfg.nativeZoom, maxZoom: 18, subdomains: ["server", "services"]}};
+  L.tileLayer(cfg.tiles, Object.assign({{attribution: cfg.attribution}}, tiles)).addTo(map);
+  map.createPane("labels");
+  map.getPane("labels").style.zIndex = 450;            // above the points (overlay pane is 400)
+  map.getPane("labels").style.pointerEvents = "none";  // hovering still reaches the points
+  L.tileLayer(cfg.labels, Object.assign({{pane: "labels"}}, tiles)).addTo(map);
   var renderer = L.canvas({{padding: 0.5}}), bounds = [];
   cfg.points.forEach(function (p) {{
     var m = L.circleMarker([p[0], p[1]], {{renderer: renderer, radius: 3, stroke: false,
