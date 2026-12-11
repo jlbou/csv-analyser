@@ -31,7 +31,7 @@ def show_figure(fig):
     plt.close(fig)
 
 
-@st.cache_data(show_spinner=False)
+@st.cache_data(show_spinner="Detecting column types...")
 def cached_infer(raw):
     return infer_column_types(raw)
 
@@ -92,16 +92,7 @@ def render_analysis(raw, key_prefix=""):
     else:
         st.dataframe(summary['Statistics'])
 
-    st.subheader("Column information")
-    columns = list(df.columns)
-    # Start on a column that has a chart, not on an id column.
-    first_chartable = next((i for i, c in enumerate(columns)
-                            if types[c] in CHARTABLE and df[c].nunique() > 1), 0)
-    column = st.selectbox("Select a column", columns, index=first_chartable, key=f"{key_prefix}_column_select")
-    info_col, chart_col = st.columns([1, 2])
-    info_col.write(get_column_info(df, column))
-    with chart_col:
-        render_column_chart(df[column], types[column])
+    render_column_section(df, types, key_prefix)
 
     coordinates = find_coordinates(df, types)
     if coordinates:
@@ -114,7 +105,7 @@ def render_analysis(raw, key_prefix=""):
     render_relationships(df, types, key_prefix, focus, exclude=coordinates or ())
 
 
-@st.cache_data(show_spinner=False)
+@st.cache_data(show_spinner="Checking data quality...")
 def cached_quality(df, types):
     return quality_report(df, types)
 
@@ -175,6 +166,21 @@ def _map_legend(focus, legend, missing):
                 f"<br>{''.join(items)}</div>", unsafe_allow_html=True)
 
 
+@st.fragment
+def render_column_section(df, types, key_prefix):
+    """Changing the selected column reruns only this section, not the whole page."""
+    st.subheader("Column information")
+    columns = list(df.columns)
+    # Start on a column that has a chart, not on an id column.
+    first_chartable = next((i for i, c in enumerate(columns)
+                            if types[c] in CHARTABLE and df[c].nunique() > 1), 0)
+    column = st.selectbox("Select a column", columns, index=first_chartable, key=f"{key_prefix}_column_select")
+    info_col, chart_col = st.columns([1, 2])
+    info_col.write(get_column_info(df, column))
+    with chart_col:
+        render_column_chart(df[column], types[column])
+
+
 def render_column_chart(series, column_type):
     """The chart that fits a single column, according to its type."""
     if series.dropna().empty:
@@ -189,8 +195,12 @@ def render_column_chart(series, column_type):
         st.info(f"No chart for {column_type.value} columns: almost every value is different.")
 
 
+@st.fragment
 def render_relationships(df, types, key_prefix, focus=None, exclude=()):
-    """Let the user cross a numeric column with a categorical or date column."""
+    """Let the user cross a numeric column with a categorical or date column.
+
+    A fragment: changing value, group or aggregation reruns only this section.
+    """
     numeric = [c for c in _columns_of(df, types, ColumnType.NUMERIC) if c not in exclude]
     groups = _columns_of(df, types, ColumnType.CATEGORICAL) + _columns_of(df, types, ColumnType.DATETIME)
 

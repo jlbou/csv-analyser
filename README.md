@@ -87,7 +87,7 @@ This is a portfolio/demo project, not a production tool. A few trade-offs worth 
 - Time charts don't flag incomplete periods: if the data ends mid-month, the last point covers only part of that month.
 - Identifier and free-text columns get no chart (there is no meaningful one without text analysis).
 - Only file reading is cached: statistics and charts are still recomputed on every interaction (e.g. selecting a different column). Fine for small files, slower on large ones.
-- Separator and encoding are detected automatically (`,` `;` tab `|`; UTF-8, Windows-1252, Latin-1), but detection can be wrong on unusual files, and there is no manual override yet. Files are limited to 50 MB once decompressed (a 40 MB, 90-column file takes about 10 s to analyse).
+- Separator and encoding are detected automatically (`,` `;` tab `|`; UTF-8, Windows-1252, Latin-1), but detection can be wrong on unusual files, and there is no manual override yet. Files are limited to 50 MB once decompressed (a 40 MB, 90-column file takes a few seconds; column types are guessed from a 5,000-row sample).
 - "Extreme values" are a heuristic (more than 3× the 99th percentile, zeros or negatives where the rest of the column has none). They point at values worth checking, not at confirmed errors.
 - The Streamlit UI itself is only checked manually; the logic behind it (loading, type detection, analysis, charts) has automated tests.
 

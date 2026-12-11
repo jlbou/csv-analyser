@@ -27,6 +27,10 @@ DATETIME_MIN_RATIO = 0.90
 IDENTIFIER_MIN_UNIQUE_RATIO = 0.95
 IDENTIFIER_MIN_ROWS = 20         # with fewer rows everything looks unique
 TEXT_MIN_MEAN_LENGTH = 40
+# Guessing the format (number? date? which style?) is the slow part, and a
+# random sample of this size gives the same answer as the whole column; the
+# cheap checks (uniqueness, constant) still look at every value.
+INFER_SAMPLE_SIZE = 5000
 
 # Name tokens that mean "these digits are a code, not a quantity".
 CODE_NAME_TOKENS = {"code", "zip", "postal", "cp", "phone", "tel"}
@@ -64,29 +68,30 @@ def infer_column_type(raw: pd.Series, name: str = "") -> ColumnType:
         return ColumnType.CATEGORICAL
 
     tokens = name_tokens(name)
-    unique_ratio = values.nunique() / len(values)
-    looks_unique = len(values) >= IDENTIFIER_MIN_ROWS and unique_ratio >= IDENTIFIER_MIN_UNIQUE_RATIO
+    distinct = values.nunique()
+    looks_unique = len(values) >= IDENTIFIER_MIN_ROWS and distinct / len(values) >= IDENTIFIER_MIN_UNIQUE_RATIO
+    sample = values.sample(INFER_SAMPLE_SIZE, random_state=0) if len(values) > INFER_SAMPLE_SIZE else values
 
-    if _parse_ratio(to_number(values)) >= NUMERIC_MIN_RATIO:
+    if _parse_ratio(to_number(sample)) >= NUMERIC_MIN_RATIO:
         if tokens & ID_NAME_TOKENS:
             # A unique id names a row; a repeated one (host_id) groups rows.
             return ColumnType.IDENTIFIER if looks_unique else ColumnType.CATEGORICAL
         if tokens & CODE_NAME_TOKENS or _has_leading_zeros(values):
             return ColumnType.CATEGORICAL
-        if values.nunique() == 1:
+        if distinct == 1:
             return ColumnType.CATEGORICAL  # a constant has no mean worth showing
         return ColumnType.NUMERIC
 
-    if _parse_ratio(to_datetime(values)) >= DATETIME_MIN_RATIO:
+    if _parse_ratio(to_datetime(sample)) >= DATETIME_MIN_RATIO:
         return ColumnType.DATETIME
 
-    if values.str.match(r"^https?://").mean() >= URL_MIN_RATIO:
+    if sample.str.match(r"^https?://").mean() >= URL_MIN_RATIO:
         return ColumnType.IDENTIFIER
     if set(values.str.lower().unique()) <= _BOOLEAN_VALUES:
         return ColumnType.CATEGORICAL
     if looks_unique:
         return ColumnType.IDENTIFIER
-    if values.str.len().mean() > TEXT_MIN_MEAN_LENGTH:
+    if sample.str.len().mean() > TEXT_MIN_MEAN_LENGTH:
         return ColumnType.TEXT
     return ColumnType.CATEGORICAL
 

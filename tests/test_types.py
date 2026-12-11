@@ -167,3 +167,13 @@ def test_no_coordinates_when_values_out_of_range():
     from utils.types import find_coordinates
     df = pd.DataFrame({"lat": [400.0], "lon": [2.1]})
     assert find_coordinates(df, {c: ColumnType.NUMERIC for c in df.columns}) is None
+
+
+# ------------------------------------------------------------- big columns
+
+def test_big_columns_are_sampled_but_uniqueness_uses_every_value():
+    # 12,000 rows: formats are guessed on a sample, uniqueness on the whole column
+    ids = s(*[f"LST{i:06d}" for i in range(12_000)])
+    assert infer_column_type(ids) is ColumnType.IDENTIFIER
+    prices = s(*[f"${i % 500 + 10}.00" for i in range(12_000)])
+    assert infer_column_type(prices, name="price") is ColumnType.NUMERIC
