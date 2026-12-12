@@ -1,7 +1,9 @@
 """Build a self-contained HTML report of an analysis.
 
-One .html file that opens offline and can be emailed: styles are inline and
-charts are embedded as PNG images (base64), never linked. No Streamlit here.
+One .html file that opens offline and can be emailed: styles, chart libraries
+(Vega, Vega-Lite, vega-embed) and map library (Leaflet) are embedded, never linked.
+The charts are the same interactive ones as in the app (utils/vl_charts.py).
+No Streamlit here.
 
 Privacy and safety:
   - Identifier columns (emails, phones, ids) never show values in the report.
@@ -17,13 +19,10 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-import matplotlib
-
-matplotlib.use("Agg")  # the report is built without a display, also on servers
-import matplotlib.pyplot as plt
 import pandas as pd
 
-from utils import charts
+from utils import chart_helpers as charts
+from utils import vl_charts
 from utils.analysis import get_summary
 from utils.quality import format_number, quality_report
 from utils.types import ColumnType
@@ -31,6 +30,7 @@ from utils.types import ColumnType
 MAX_COLUMN_CHARTS = 12
 MAX_CATEGORIES_FOR_CHART = 50   # a "top 15 of 14,387 titles" chart says nothing
 MIN_DATES_FOR_CHART = 10        # 3 scrape dates make a meaningless time line
+NEAR_DUPLICATE_RHO = 0.95       # columns this correlated say the same thing: chart only one
 FOLD_TABLES_OVER = 15           # longer tables start folded (click to open)
 MAX_MAP_POINTS = 20_000         # more points make the file heavy and the map slow
 
@@ -38,6 +38,9 @@ MAX_MAP_POINTS = 20_000         # more points make the file heavy and the map sl
 # report loads no code from outside. Only the background map tiles need internet;
 # offline, the points still show on a plain background.
 _VENDOR = Path(__file__).parent / "vendor" / "leaflet"
+# Vega 6.4.2, Vega-Lite 6.4.1 (the version Altair targets) and vega-embed 7.5.0,
+# BSD-3-Clause (see vendor/vega/LICENSE-*): they draw the same charts as the app.
+_VEGA = Path(__file__).parent / "vendor" / "vega"
 # Esri World Light Gray Canvas: free, no API key, works from a file opened locally
 # (CARTO now refuses requests without a key). Base = streets; reference = place
 # and neighbourhood names, drawn above the points so they stay readable.
@@ -48,7 +51,6 @@ TILES_MAX_ZOOM = 16  # deepest zoom Esri serves these layers at; Leaflet upscale
 TILES_ATTRIBUTION = ("Sources: Esri, HERE, Garmin, &copy; "
                      "<a href='https://www.openstreetmap.org/copyright'>OpenStreetMap</a> contributors, "
                      "and the GIS user community")
-CHART_DPI = 100
 
 
 @dataclass
@@ -86,7 +88,7 @@ def build_report(df: pd.DataFrame, types: dict[str, ColumnType], options: Report
 {body}
 <footer>Generated with CSV Analyzer on {datetime.now():%Y-%m-%d %H:%M}.
 Values are computed automatically; check them before taking decisions.</footer>
-</main></body></html>"""
+</main>{_chart_scripts() if "class='vl'" in body else ""}</body></html>"""
 
 
 # ---------------------------------------------------------------- sections
@@ -137,13 +139,13 @@ def _focus_section(df, types, options):
         return ""
     parts = [f"<h2>Focus: {_e(focus)}</h2>"]
     if df.select_dtypes(include="number").shape[1] >= 2:
-        parts.append(_img(charts.plot_target_correlation(df, focus)))
+        parts.append(_vl(vl_charts.target_correlation(df, focus)))
     group = options.group
     if group in df.columns:
         if types[group] is ColumnType.DATETIME:
-            parts.append(_img(charts.plot_numeric_over_time(df, focus, group, options.agg)))
+            parts.append(_vl(vl_charts.numeric_over_time(df, focus, group, options.agg)))
         elif types[group] is ColumnType.CATEGORICAL:
-            parts.append(_img(charts.plot_numeric_by_category(df, focus, group, options.agg)))
+            parts.append(_vl(vl_charts.numeric_by_category(df, focus, group, options.agg)))
     return "".join(parts)
 
 
@@ -151,9 +153,7 @@ def _locations_section(df, options):
     if not options.coordinates:
         return ""
     lat, lon = options.coordinates
-    static = _img(plot_locations(df, lat, lon, options.focus))
-    return (f"<h2>Locations</h2>{interactive_map(df, lat, lon, options.focus)}"
-            f"<details><summary>Static version (no internet needed)</summary>{static}</details>")
+    return f"<h2>Locations</h2>{interactive_map(df, lat, lon, options.focus)}"
 
 
 def interactive_map(df, lat, lon, focus=None) -> str:
@@ -230,7 +230,7 @@ def _correlation_section(df, types, options):
     if len(numeric) > charts.MAX_HEATMAP_COLUMNS and options.focus in numeric:
         ranked = charts.spearman_with(df[numeric], options.focus).abs().sort_values(ascending=False)
         numeric = [options.focus, *ranked.index[: charts.MAX_HEATMAP_COLUMNS - 1]]
-    return f"<h2>Correlation</h2>{_img(charts.plot_correlation(df[numeric]))}"
+    return f"<h2>Correlation</h2>{_vl(vl_charts.correlation(df[numeric]))}"
 
 
 def _column_charts_section(df, types, focus=None):
@@ -241,11 +241,11 @@ def _column_charts_section(df, types, focus=None):
     images = []
     for c in shown:
         if types[c] is ColumnType.NUMERIC:
-            images.append(_img(charts.plot_numeric_distribution(df[c])))
+            images.append(_vl(vl_charts.numeric_distribution(df[c])))
         elif types[c] is ColumnType.CATEGORICAL:
-            images.append(_img(charts.plot_top_categories(df[c])))
+            images.append(_vl(vl_charts.top_categories(df[c])))
         else:
-            images.append(_img(charts.plot_counts_over_time(df[c])))
+            images.append(_vl(vl_charts.counts_over_time(df[c])))
     what = f"most related to {_e(focus)} first" if focus else "in file order"
     note = (f"<p class='note'>{len(shown)} of {len(chartable)} columns with a readable chart, {what}.</p>"
             if len(chartable) > len(shown) else "")
@@ -274,6 +274,7 @@ def _chart_worthy_columns(df, types, focus):
         strength = charts.spearman_with(df[[focus, *numeric]], focus).abs()
         numeric = sorted(numeric, key=lambda c: -strength.get(c, 0))
     first = [focus] if focus in df.columns and df[focus].nunique() > 1 else []
+    numeric = _drop_near_duplicates(df, numeric, already=first)
     # alternate numeric and other columns so neither kind fills all the slots
     mixed = [c for pair in zip(numeric, other) for c in pair]
     longer = numeric[len(other):] if len(numeric) > len(other) else other[len(numeric):]
@@ -282,38 +283,45 @@ def _chart_worthy_columns(df, types, focus):
 
 # ------------------------------------------------------------------ charts
 
-def plot_locations(df, lat, lon, focus=None):
-    """Static stand-in for the interactive map: a map needs internet, the report doesn't."""
-    points = df[[lat, lon]].dropna().astype(float)
-    fig, ax = plt.subplots(figsize=(8, 6.5))
-    if focus:
-        colors, legend = charts.color_bins(df.loc[points.index, focus], charts.SEQUENTIAL, charts.NO_VALUE)
-        ax.scatter(points[lon], points[lat], c=colors.tolist(), s=5, linewidths=0)
-        handles = [plt.Line2D([], [], marker="o", linestyle="", color=c, markersize=7,
-                              label=f"{format_number(low)} – {format_number(high)}") for c, low, high in legend]
-        ax.legend(handles=handles, title=focus, loc="upper left", fontsize=8, title_fontsize=8.5,
-                  alignment="left")
-        subtitle = f"Each dot is a row · coloured by {focus}: light = lowest 20%, dark = highest 20%"
-    else:
-        ax.scatter(points[lon], points[lat], s=5, linewidths=0, color=charts.SERIES, alpha=0.6)
-        subtitle = "Each dot is a row"
-    ax.set_aspect("equal", adjustable="datalim")
-    ax.grid(True)
-    ax.set_xlabel(lon)
-    ax.set_ylabel(lat)
-    charts._header(ax, f"{focus} by location" if focus else "Where the rows are", subtitle)
-    return fig
+def _drop_near_duplicates(df, columns, already=()):
+    """Keep a column only if it isn't a near copy (|Spearman| > NEAR_DUPLICATE_RHO) of one kept before.
+
+    Real exports repeat themselves (price and price_quote_price_per_night,
+    minimum_nights and minimum_minimum_nights): one chart per idea is enough.
+    """
+    if not columns:
+        return []
+    ranks = df[[*already, *columns]].astype(float).rank()
+    corr = ranks.corr().abs()
+    kept = []
+    for c in columns:
+        if all(not (corr.at[c, k] > NEAR_DUPLICATE_RHO) for k in [*already, *kept]):
+            kept.append(c)
+    return kept
 
 
 # ----------------------------------------------------------------- helpers
 
-def _img(fig) -> str:
-    """Embed a figure as a PNG data URI, then free it."""
-    buffer = io.BytesIO()
-    fig.savefig(buffer, format="png", dpi=CHART_DPI, bbox_inches="tight")
-    plt.close(fig)
-    data = base64.b64encode(buffer.getvalue()).decode("ascii")
-    return f"<img src='data:image/png;base64,{data}' alt='chart'>"
+def _chart_scripts() -> str:
+    """The Vega libraries (embedded once) and the code that draws every chart placeholder."""
+    libraries = "".join(f"<script>{(_VEGA / name).read_text()}</script>"
+                        for name in ("vega.min.js", "vega-lite.min.js", "vega-embed.min.js"))
+    draw = """<script>
+document.querySelectorAll("div.vl").forEach(function (el) {
+  var spec = JSON.parse(el.getAttribute("data-spec"));
+  vegaEmbed(el, spec, {actions: false, renderer: "svg"}).catch(function (err) {
+    el.textContent = "This chart could not be drawn: " + err.message;
+  });
+});
+</script>"""
+    return libraries + draw
+
+
+def _vl(chart) -> str:
+    """A placeholder for one interactive chart; the spec is drawn by vega-embed at the end."""
+    spec = chart.to_dict()
+    spec.pop("usermeta", None)  # app-only sizing hint
+    return (f"<div class='vl' data-spec='{_e(json.dumps(spec))}'></div>")
 
 
 def _table(df: pd.DataFrame, index: bool = False) -> str:
@@ -348,6 +356,7 @@ table.table{border-collapse:collapse;width:100%;font-size:.85rem;margin:8px 0}
 table.table th,table.table td{border-bottom:1px solid #eee;padding:6px 8px;text-align:left}
 table.table th{background:#f5f5f5}
 img{max-width:100%;display:block;margin:16px auto}
+.vl{width:100%;margin:24px 0}
 details summary{cursor:pointer;color:#1f6feb;margin:8px 0}
 .legend{font-size:.85rem;color:#666;margin:8px 0}.legend b{color:#191919}
 .key{display:inline-flex;align-items:center;margin-right:16px}

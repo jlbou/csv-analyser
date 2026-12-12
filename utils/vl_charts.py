@@ -1,7 +1,7 @@
 """Interactive charts (Vega-Lite, written with Altair), chosen by column type.
 
-Same charts, same style and same reading guides as utils/charts.py (the static
-matplotlib version used by the HTML report), plus tooltips and zoom where they help.
+Used both by the app (Streamlit) and by the HTML report (embedded with vega-embed),
+so every chart exists once. Tooltips everywhere, zoom on time lines.
 
 Two rules keep them fast with big files:
   - Data is aggregated in pandas first (bins, counts, quartiles, group values):
@@ -13,7 +13,7 @@ import altair as alt
 import numpy as np
 import pandas as pd
 
-from utils.charts import (AGGREGATIONS, BASELINE, GRID, INK, INK_SECONDARY, NEGATIVE, NEUTRAL, POSITIVE,
+from utils.chart_helpers import (AGGREGATIONS, BASELINE, GRID, INK, INK_SECONDARY, NEGATIVE, NEUTRAL, POSITIVE,
                           SERIES, TAIL_FACTOR, TOP_N, MAX_HEATMAP_COLUMNS, _FREQ_NAMES, choose_frequency,
                           compact, spearman_with)
 

@@ -17,7 +17,7 @@ A small [Streamlit](https://streamlit.io/) app that takes any CSV file and produ
 - **Data quality report**: empty, constant and mostly-empty columns, duplicated rows, and values that break a column's scale (an 11,245 $ night, a flat with 127 beds, a 0 in a 1–5 rating).
 - **Focus column**: pick the number you want to explain (a price, a sales total; often guessed from the column name) and the app ranks what moves with it.
 - **Map**: when the data has latitude/longitude, points are drawn on a map, coloured by the focus column, with a legend of the real value ranges.
-- **HTML report**: one self-contained file (summary, data quality, focus charts, correlation, an interactive map and the most relevant columns) that can be emailed. Everything is embedded, including the map library ([Leaflet](https://leafletjs.com), BSD-2-Clause, in `utils/vendor/leaflet`); only the map's background tiles need internet, and offline the points still show. Identifier columns (emails, phones, ids) never show values in the report.
+- **HTML report**: one self-contained file (summary, data quality, focus charts, correlation, an interactive map and the most relevant columns) that can be emailed. Its charts are the same interactive ones as in the app. Everything is embedded, including the chart libraries ([Vega](https://vega.github.io), BSD-3-Clause) and the map library ([Leaflet](https://leafletjs.com), BSD-2-Clause), in `utils/vendor/`; only the map's background tiles need internet, and offline the points still show. Identifier columns (emails, phones, ids) never show values in the report.
 - **Automatic summary**: row/column counts, duplicate count, missing values per column, and descriptive statistics.
 - **Column inspector**: pick any column and see its data type, unique values and most frequent values, plus mean/median/mode for numbers and first/last date for dates.
 - **Interactive charts chosen by column type, not by column name** (Vega-Lite via Altair: tooltips on every bar and point, zoom on time lines), in one consistent, colour-checked style (one series colour, hairline grid, values printed on the bars, a one-line reading guide under every title):
@@ -38,10 +38,10 @@ CSV Analyzer/
 │   ├── types.py             # Column type inference and conversion
 │   ├── quality.py           # Data quality report
 │   ├── report.py            # Self-contained HTML report
-│   └── vendor/leaflet/      # Leaflet 1.9.4 + its license, embedded in the report
+│   └── vendor/              # Leaflet 1.9.4 and Vega/Vega-Lite/vega-embed + licenses, embedded in the report
 │   ├── analysis.py          # Summary statistics and column inspection
-│   ├── vl_charts.py          # Interactive charts for the app (Vega-Lite/Altair)
-│   └── charts.py             # Static charts for the HTML report (Matplotlib/Seaborn)
+│   ├── vl_charts.py          # Interactive charts, shared by the app and the report (Vega-Lite/Altair)
+│   └── chart_helpers.py      # Palette, number formatting, correlation, colour bins
 ├── data/
 │   └── clients_purchases.csv # Sample dataset used in the demo tab
 ├── tests/                    # pytest suite
@@ -52,7 +52,7 @@ CSV Analyzer/
 ## Requirements
 
 - Python 3.12 (pinned in `.python-version`)
-- Dependencies pinned in `requirements.txt`: `pandas`, `streamlit`, `matplotlib`, `seaborn`
+- Dependencies pinned in `requirements.txt`: `pandas`, `numpy`, `streamlit`, `altair`
 
 ## Installation
 
@@ -101,7 +101,7 @@ This is a portfolio/demo project, not a production tool. A few trade-offs worth 
 
 ## Deployment note
 
-The app is deployed on [Streamlit Community Cloud](https://csv-analyser-jlbou.streamlit.app/). If you redeploy it yourself, make sure the Python version is pinned to **3.12** in the deployment's "Advanced settings" (not just in `.python-version`, which Streamlit Cloud doesn't always honor). At the time of writing, Streamlit Cloud defaults new deployments to Python 3.14, which causes a `Segmentation fault` on startup because some native dependencies (numpy, pandas, matplotlib) don't yet have stable prebuilt wheels for that version.
+The app is deployed on [Streamlit Community Cloud](https://csv-analyser-jlbou.streamlit.app/). If you redeploy it yourself, make sure the Python version is pinned to **3.12** in the deployment's "Advanced settings" (not just in `.python-version`, which Streamlit Cloud doesn't always honor). At the time of writing, Streamlit Cloud defaults new deployments to Python 3.14, which causes a `Segmentation fault` on startup because some native dependencies (numpy, pandas) don't yet have stable prebuilt wheels for that version.
 
 ## License
 

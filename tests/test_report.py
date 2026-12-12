@@ -32,11 +32,12 @@ def test_report_is_a_complete_self_contained_page(data):
     assert html.startswith("<!DOCTYPE html>")
     for section in ["Data quality", "Columns", "Statistics", "Locations", "Correlation", "Columns one by one"]:
         assert section in html
-    assert html.count("data:image/png;base64,") >= 5
+    assert html.count("class='vl'") >= 5          # interactive chart placeholders
+    assert "vegaEmbed" in html and "Leaflet 1.9.4" in html
     # no code, styles or images loaded from outside (only map tiles, by Leaflet at runtime)
     assert not re.search(r"""<(script|img)[^>]+src=['"]https?://""", html)
     assert not re.search(r"""<link[^>]+href=['"]https?://""", html)
-    assert 'id="report-map"' in html and "Leaflet 1.9.4" in html
+    assert 'id="report-map"' in html
 
 
 def test_identifier_values_never_appear(data):
@@ -81,7 +82,7 @@ def test_chart_selection_skips_useless_columns():
     n = 200
     df = pd.DataFrame({
         "price": pd.array([float(i) for i in range(n)], dtype="Float64"),
-        "beds": pd.array([float(i // 50) for i in range(n)], dtype="Float64"),
+        "beds": pd.array([float(i // 50 + (i * 13) % 3) for i in range(n)], dtype="Float64"),  # related, not a copy
         "noise": pd.array([float((i * 7919) % 13) for i in range(n)], dtype="Float64"),
         "title": pd.array([f"flat {i}" for i in range(n)], dtype="string"),      # too many labels
         "room": pd.array(["private", "entire"] * (n // 2), dtype="string"),
@@ -103,6 +104,20 @@ def test_long_tables_are_folded(data):
     assert "<details><summary>Show" in html
 
 
+def test_no_chart_libraries_when_there_are_no_charts():
+    df = pd.DataFrame({"id": pd.array(["a1", "a2", "a3"], dtype="string")})
+    html = build_report(df, {"id": ColumnType.IDENTIFIER}, ReportOptions())
+    assert "vegaEmbed" not in html
+
+
+def test_chart_specs_are_escaped_into_an_attribute():
+    df = pd.DataFrame({"x</div><script>alert(1)</script>": pd.array([1.0, 2.0, 3.0], dtype="Float64")})
+    types = {df.columns[0]: ColumnType.NUMERIC}
+    html = build_report(df, types, ReportOptions())
+    assert "<script>alert(1)" not in html
+    assert "data-spec='" in html
+
+
 def test_no_map_without_coordinates(data):
     df, types = data
     html = build_report(df, types, ReportOptions(focus="temperature"))
@@ -121,8 +136,8 @@ def test_map_data_cannot_break_out_of_the_script():
     html = build_report(df, types, ReportOptions(focus=evil, coordinates=("lat", "lon")))
     assert evil not in html
     assert "<img src=x" not in html
-    # the page still has exactly the scripts we put there: Leaflet and the map setup
-    assert html.count("</script>") == 2
+    # only our own scripts: Leaflet + map setup, and Vega x3 + chart drawing
+    assert html.count("</script>") == 6
 
 
 def test_map_points_are_sampled(data, monkeypatch):
@@ -139,3 +154,19 @@ def test_map_uses_keyless_esri_tiles_with_credits(data):
     assert "World_Light_Gray_Base" in html and "World_Light_Gray_Reference" in html
     assert "cartocdn" not in html  # needs an API key: the map showed "API KEY REQUIRED"
     assert "Sources: Esri" in html and "OpenStreetMap" in html
+
+
+def test_near_duplicate_columns_get_one_chart():
+    from utils.report import _chart_worthy_columns
+    n = 100
+    base = [float(i % 37) for i in range(n)]
+    df = pd.DataFrame({
+        "price": pd.array(base, dtype="Float64"),
+        "price_quote": pd.array([v * 1.21 for v in base], dtype="Float64"),          # same idea, another unit
+        "nights": pd.array([float((i * 7) % 11) for i in range(n)], dtype="Float64"),
+        "min_nights": pd.array([float((i * 7) % 11) for i in range(n)], dtype="Float64"),  # exact copy
+    })
+    types = {c: ColumnType.NUMERIC for c in df.columns}
+    chosen = _chart_worthy_columns(df, types, focus="price")
+    assert "price_quote" not in chosen
+    assert ("nights" in chosen) != ("min_nights" in chosen)

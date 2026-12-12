@@ -6,7 +6,7 @@ import streamlit as st
 
 from utils.analysis import get_summary, get_column_info
 from utils import vl_charts
-from utils.charts import AGGREGATIONS, MAX_HEATMAP_COLUMNS, NO_VALUE, SEQUENTIAL, TOP_N, color_bins, spearman_with
+from utils.chart_helpers import AGGREGATIONS, MAX_HEATMAP_COLUMNS, NO_VALUE, SEQUENTIAL, TOP_N, color_bins, spearman_with
 from utils.quality import format_number, quality_report
 from utils.report import ReportOptions, build_report
 from utils.types import ColumnType, name_tokens, apply_types, find_coordinates, infer_column_types
