@@ -31,20 +31,23 @@ A small [Streamlit](https://streamlit.io/) app that takes any CSV file and produ
 
 ```
 CSV Analyzer/
-├── app.py                  # Streamlit entry point
-├── ui.py                   # Shared rendering logic for both tabs
+├── app.py                    # Streamlit entry point
+├── ui.py                     # Shared rendering logic for both tabs
 ├── utils/
-│   ├── loader.py            # CSV loading: separator/encoding detection, clear errors
-│   ├── types.py             # Column type inference and conversion
-│   ├── quality.py           # Data quality report
-│   ├── report.py            # Self-contained HTML report
-│   └── vendor/              # Leaflet 1.9.4 and Vega/Vega-Lite/vega-embed + licenses, embedded in the report
-│   ├── analysis.py          # Summary statistics and column inspection
+│   ├── loader.py             # CSV loading: separator/encoding detection, clear errors
+│   ├── types.py              # Column type inference and conversion
+│   ├── quality.py            # Data quality report
+│   ├── analysis.py           # Summary statistics and column inspection
 │   ├── vl_charts.py          # Interactive charts, shared by the app and the report (Vega-Lite/Altair)
-│   └── chart_helpers.py      # Palette, number formatting, correlation, colour bins
+│   ├── chart_helpers.py      # Palette, number formatting, correlation, colour bins
+│   ├── report.py             # Self-contained HTML report
+│   └── vendor/               # Leaflet 1.9.4 and Vega/Vega-Lite/vega-embed + licenses, embedded in the report
 ├── data/
 │   └── clients_purchases.csv # Sample dataset used in the demo tab
 ├── tests/                    # pytest suite
+├── docs/                     # Architecture decisions and the Cloud Run guide
+├── .streamlit/config.toml    # Server settings (upload limit, headless)
+├── Dockerfile                # Container image for Google Cloud Run
 ├── requirements.txt          # Pinned runtime dependencies
 └── requirements-dev.txt      # Runtime + test dependencies
 ```
@@ -95,13 +98,15 @@ This is a portfolio/demo project, not a production tool. A few trade-offs worth 
 - Time charts don't flag incomplete periods: if the data ends mid-month, the last point covers only part of that month.
 - Identifier and free-text columns get no chart (there is no meaningful one without text analysis).
 - Only file reading is cached: statistics and charts are still recomputed on every interaction (e.g. selecting a different column). Fine for small files, slower on large ones.
-- Separator and encoding are detected automatically (`,` `;` tab `|`; UTF-8, Windows-1252, Latin-1), but detection can be wrong on unusual files, and there is no manual override yet. Files are limited to 50 MB once decompressed (a 40 MB, 90-column file takes a few seconds; column types are guessed from a 5,000-row sample).
+- Separator and encoding are detected automatically (`,` `;` tab `|`; UTF-8, Windows-1252, Latin-1), but detection can be wrong on unusual files, and there is no manual override yet. Uploads are limited to 30 MB (compress bigger files with gzip) and to 50 MB once decompressed (a 40 MB, 90-column file takes a few seconds; column types are guessed from a 5,000-row sample).
 - "Extreme values" are a heuristic (more than 3× the 99th percentile, zeros or negatives where the rest of the column has none). They point at values worth checking, not at confirmed errors.
 - The Streamlit UI itself is only checked manually; the logic behind it (loading, type detection, analysis, charts) has automated tests.
 
 ## Deployment note
 
 The app is deployed on [Streamlit Community Cloud](https://csv-analyser-jlbou.streamlit.app/). If you redeploy it yourself, make sure the Python version is pinned to **3.12** in the deployment's "Advanced settings" (not just in `.python-version`, which Streamlit Cloud doesn't always honor). At the time of writing, Streamlit Cloud defaults new deployments to Python 3.14, which causes a `Segmentation fault` on startup because some native dependencies (numpy, pandas) don't yet have stable prebuilt wheels for that version.
+
+A second copy runs as a container on Google Cloud Run, the first step towards an own domain (see [ADR-0001](docs/adr/0001-keep-streamlit-and-grow-it-step-by-step.md)). How to deploy it, and what it can cost, is in [docs/deploy-cloud-run.md](docs/deploy-cloud-run.md).
 
 ## License
 

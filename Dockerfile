@@ -1,0 +1,25 @@
+# Container for Google Cloud Run (see docs/deploy-cloud-run.md).
+# Streamlit Community Cloud ignores this file.
+FROM python:3.12-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1
+
+WORKDIR /app
+
+COPY requirements.txt .
+RUN pip install -r requirements.txt
+
+COPY app.py ui.py ./
+COPY utils ./utils
+COPY data ./data
+COPY .streamlit ./.streamlit
+
+# Don't run as root inside the container.
+RUN useradd --create-home --uid 10001 app
+USER app
+
+# Cloud Run sends the port in $PORT (8080 by default).
+CMD ["sh", "-c", "exec streamlit run app.py --server.port=${PORT:-8080} --server.address=0.0.0.0"]
