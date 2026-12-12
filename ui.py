@@ -22,8 +22,16 @@ MAP_NO_VALUE = NO_VALUE
 
 
 def show_chart(chart, stretch=True):
-    """Draw an interactive Vega-Lite chart with the project's own theme (not Streamlit's)."""
-    st.altair_chart(chart, theme=None, width="stretch" if stretch else "content")
+    """Draw an interactive Vega-Lite chart with the project's own theme (not Streamlit's).
+
+    A chart can ask for an exact frame (usermeta pixel_width/pixel_height) when its
+    drawing area alone is smaller than what it needs (the correlation heatmap).
+    """
+    frame = chart.to_dict().get("usermeta") or {}
+    if "pixel_width" in frame:
+        st.altair_chart(chart, theme=None, width=frame["pixel_width"], height=frame["pixel_height"])
+    else:
+        st.altair_chart(chart, theme=None, width="stretch" if stretch else "content")
 
 
 @st.cache_data(show_spinner="Detecting column types...")

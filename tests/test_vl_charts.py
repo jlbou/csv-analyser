@@ -121,3 +121,10 @@ def test_every_chart_compiles_with_the_real_vega_lite_engine(df):
     vlc = pytest.importorskip("vl_convert")
     for chart in all_charts(df):
         vlc.vegalite_to_svg(spec(chart))
+
+
+def test_heatmap_asks_for_a_frame_that_fits_labels_and_legend():
+    df = pd.DataFrame({"a_long_column_name": [1.0, 2, 3, 4], "b": [2.0, 1, 4, 3]})
+    d = spec(vl_charts.correlation(df))
+    assert d["usermeta"]["pixel_width"] > d["width"] + 100
+    assert d["usermeta"]["pixel_height"] > d["height"] + 50

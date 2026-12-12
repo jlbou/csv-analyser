@@ -151,7 +151,7 @@ def correlation(df: pd.DataFrame) -> alt.Chart:
     # must not collide with these helper names.
     long = pd.DataFrame([(names[i], names[j], float(corr.iat[i, j]))
                          for i in range(len(names)) for j in range(len(names))], columns=["a", "b", "r"]).dropna()
-    long["text"] = long["r"].map(lambda r: f"{r:.2f}")
+    long["text"] = long["r"].map(lambda r: "0.00" if abs(r) < 0.005 else f"{r:.2f}")  # no "-0.00"
 
     size = max(260, min(560, 36 * len(names)))
     base = alt.Chart(long).encode(
@@ -170,7 +170,11 @@ def correlation(df: pd.DataFrame) -> alt.Chart:
         # white text on strong colours, dark text on pale ones
         ink = alt.condition("abs(datum.r) > 0.6", alt.value("white"), alt.value(INK))
         layers = cells + base.mark_text(fontSize=11).encode(text="text:N", color=ink)
-    return layers.properties(width=size, height=size, title=alt.Title(
+    # The frame must hold the grid plus the column names and the legend: a page that
+    # sizes the chart to `size` alone squashes everything (seen in Streamlit).
+    label_room = min(170, 8 * max(len(n) for n in names))
+    frame = {"pixel_width": size + label_room + 130, "pixel_height": size + label_room + 80}
+    return layers.properties(width=size, height=size, usermeta=frame, title=alt.Title(
         "Correlation between numeric columns",
         subtitle="Spearman · red: rise together · blue: one rises as the other falls · grey: unrelated"))
 
