@@ -72,6 +72,10 @@ This opens the app in your browser (by default at `http://localhost:8501`).
 - Go to **Demonstration** to explore the analysis on the sample dataset right away.
 - Go to **Try it yourself** to upload your own CSV.
 
+## Design decisions
+
+The reasons behind the main technical choices are recorded as short Architecture Decision Records in [`docs/adr/`](docs/adr/README.md).
+
 ## Running tests
 
 ```bash
