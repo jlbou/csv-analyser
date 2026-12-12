@@ -20,7 +20,7 @@ A small [Streamlit](https://streamlit.io/) app that takes any CSV file and produ
 - **HTML report**: one self-contained file (summary, data quality, focus charts, correlation, an interactive map and the most relevant columns) that can be emailed. Everything is embedded, including the map library ([Leaflet](https://leafletjs.com), BSD-2-Clause, in `utils/vendor/leaflet`); only the map's background tiles need internet, and offline the points still show. Identifier columns (emails, phones, ids) never show values in the report.
 - **Automatic summary**: row/column counts, duplicate count, missing values per column, and descriptive statistics.
 - **Column inspector**: pick any column and see its data type, unique values and most frequent values, plus mean/median/mode for numbers and first/last date for dates.
-- **Charts chosen by column type, not by column name**, in one consistent, colour-checked style (one series colour, hairline grid, values printed on the bars, a one-line reading guide under every title):
+- **Interactive charts chosen by column type, not by column name** (Vega-Lite via Altair: tooltips on every bar and point, zoom on time lines), in one consistent, colour-checked style (one series colour, hairline grid, values printed on the bars, a one-line reading guide under every title):
   - numeric → histogram + boxplot (a long tail beyond the 99th percentile is cut and reported in the subtitle); categorical → most frequent values; date → rows over time
   - **Relationships**: pick a numeric value, a categorical or date column to group by, and an aggregation (mean, sum, median, count)
   - **Correlation** heatmap (Spearman) when there are two or more numeric columns; with many columns, the 15 most related to the focus column
@@ -40,7 +40,8 @@ CSV Analyzer/
 │   ├── report.py            # Self-contained HTML report
 │   └── vendor/leaflet/      # Leaflet 1.9.4 + its license, embedded in the report
 │   ├── analysis.py          # Summary statistics and column inspection
-│   └── charts.py             # Charts by column type (Matplotlib/Seaborn)
+│   ├── vl_charts.py          # Interactive charts for the app (Vega-Lite/Altair)
+│   └── charts.py             # Static charts for the HTML report (Matplotlib/Seaborn)
 ├── data/
 │   └── clients_purchases.csv # Sample dataset used in the demo tab
 ├── tests/                    # pytest suite

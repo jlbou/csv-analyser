@@ -1,14 +1,12 @@
 import html
 from pathlib import Path
 
-import matplotlib.pyplot as plt
 import pandas as pd
 import streamlit as st
 
 from utils.analysis import get_summary, get_column_info
-from utils.charts import (AGGREGATIONS, MAX_HEATMAP_COLUMNS, NO_VALUE, SEQUENTIAL, TOP_N, color_bins, plot_correlation, spearman_with, plot_counts_over_time,
-                          plot_numeric_by_category, plot_numeric_distribution, plot_numeric_over_time,
-                          plot_target_correlation, plot_top_categories)
+from utils import vl_charts
+from utils.charts import AGGREGATIONS, MAX_HEATMAP_COLUMNS, NO_VALUE, SEQUENTIAL, TOP_N, color_bins, spearman_with
 from utils.quality import format_number, quality_report
 from utils.report import ReportOptions, build_report
 from utils.types import ColumnType, name_tokens, apply_types, find_coordinates, infer_column_types
@@ -23,14 +21,9 @@ MAP_COLORS = SEQUENTIAL       # one hue, light (low) to dark (high); validated o
 MAP_NO_VALUE = NO_VALUE
 
 
-def show_figure(fig):
-    """Render a matplotlib figure and free its memory.
-
-    Streamlit reruns the whole script on every interaction, so figures that are
-    never closed keep piling up in memory.
-    """
-    st.pyplot(fig, width=750)
-    plt.close(fig)
+def show_chart(chart, stretch=True):
+    """Draw an interactive Vega-Lite chart with the project's own theme (not Streamlit's)."""
+    st.altair_chart(chart, theme=None, width="stretch" if stretch else "content")
 
 
 @st.cache_data(show_spinner="Detecting column types...")
@@ -103,7 +96,7 @@ def render_analysis(raw, key_prefix="", file_name="data.csv"):
 
     if focus:
         st.subheader(f"What moves with {focus}")
-        show_figure(plot_target_correlation(df, focus))
+        show_chart(vl_charts.target_correlation(df, focus))
 
     render_relationships(df, types, key_prefix, focus, exclude=coordinates or ())
 
@@ -219,11 +212,11 @@ def render_column_chart(series, column_type):
     if series.dropna().empty:
         st.info("This column is empty.")
     elif column_type is ColumnType.NUMERIC:
-        show_figure(plot_numeric_distribution(series))
+        show_chart(vl_charts.numeric_distribution(series), stretch=False)
     elif column_type is ColumnType.CATEGORICAL:
-        show_figure(plot_top_categories(series))
+        show_chart(vl_charts.top_categories(series))
     elif column_type is ColumnType.DATETIME:
-        show_figure(plot_counts_over_time(series))
+        show_chart(vl_charts.counts_over_time(series))
     else:
         st.info(f"No chart for {column_type.value} columns: almost every value is different.")
 
@@ -250,9 +243,9 @@ def render_relationships(df, types, key_prefix, focus=None, exclude=()):
         agg = c3.selectbox("Aggregation", list(AGGREGATIONS), key=f"{key_prefix}_rel_agg")
 
         if types[group] is ColumnType.DATETIME:
-            show_figure(plot_numeric_over_time(df, value, group, agg))
+            show_chart(vl_charts.numeric_over_time(df, value, group, agg))
         else:
-            show_figure(plot_numeric_by_category(df, value, group, agg))
+            show_chart(vl_charts.numeric_by_category(df, value, group, agg))
 
     if len(numeric) >= 2:
         st.subheader("Correlation")
@@ -260,7 +253,7 @@ def render_relationships(df, types, key_prefix, focus=None, exclude=()):
         if len(shown) < len(numeric):
             st.caption(f"Showing {len(shown)} of {len(numeric)} numeric columns"
                        + (f": the ones most related to {focus}." if focus else ". Pick a focus column to choose them."))
-        show_figure(plot_correlation(df[shown]))
+        show_chart(vl_charts.correlation(df[shown]), stretch=False)
 
 
 def _columns_of(df, types, column_type):
