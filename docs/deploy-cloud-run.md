@@ -30,8 +30,16 @@ request open. So the cost depends on how long the app is open, not on how many p
   70 USD a month at the time of writing. `--max-instances 1` is what keeps it there.
 - Cloud Build and Artifact Registry (the stored images) cost cents; delete old images now and then.
 
-A budget alert only sends emails; it does not stop the service. If an alert arrives, look at
-the service and stop it if needed:
+The project has a **spend cap** budget on Cloud Run (10 EUR a month): when the estimated cost
+reaches it, Google pauses Cloud Run until the next month or until the cap is lifted by hand.
+Keep in mind that:
+
+- it is not instant, and anything spent before it triggers is still billed;
+- it counts estimated list prices, without credits or free tier, so a very low cap can stop the
+  app even when nothing would be billed;
+- it covers one service in one project; Cloud Build and Artifact Registry are not included.
+
+To stop the service by hand at any moment:
 
 ```bash
 gcloud run services update csv-analyser --region europe-west1 --max-instances 0
@@ -41,12 +49,30 @@ gcloud run services update csv-analyser --region europe-west1 --max-instances 0
 
 1. In the [Google Cloud console](https://console.cloud.google.com/), create a project and link
    a billing account.
-2. **Billing → Budgets & alerts**: create a budget of 5 EUR with alerts at 50 %, 90 % and 100 %.
-3. Open Cloud Shell and run:
+2. **Billing → Budgets & alerts → Create budget**: choose **Spend cap enforcement**, scope it to
+   the project and the **Cloud Run** service, amount 10 EUR.
+3. Open Cloud Shell and enable the services:
 
 ```bash
 gcloud config set project YOUR_PROJECT_ID
 gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com
+```
+
+4. In new projects the Compute Engine default service account, which Cloud Build uses, can't
+   read the uploaded source. Give it the builder role (wait about a minute before deploying):
+
+```bash
+PROJECT_ID=$(gcloud config get-value project)
+PROJECT_NUMBER=$(gcloud projects describe "$PROJECT_ID" --format='value(projectNumber)')
+gcloud projects add-iam-policy-binding "$PROJECT_ID" \
+  --member="serviceAccount:${PROJECT_NUMBER}-compute@developer.gserviceaccount.com" \
+  --role=roles/run.builder \
+  --condition=None
+```
+
+5. Deploy:
+
+```bash
 git clone https://github.com/jlbou/csv-analyser.git
 cd csv-analyser
 gcloud run deploy csv-analyser \
@@ -61,18 +87,8 @@ gcloud run deploy csv-analyser \
 ```
 
 The first build takes a few minutes. At the end the command prints the service URL
-(`https://csv-analyser-....run.app`).
-
-If the build fails with a permission error for the Compute Engine default service account
-(new projects), grant it the builder role and deploy again:
-
-```bash
-PROJECT_ID=$(gcloud config get-value project)
-PROJECT_NUMBER=$(gcloud projects describe "$PROJECT_ID" --format='value(projectNumber)')
-gcloud projects add-iam-policy-binding "$PROJECT_ID" \
-  --member="serviceAccount:${PROJECT_NUMBER}-compute@developer.gserviceaccount.com" \
-  --role=roles/run.builder
-```
+(`https://csv-analyser-....run.app`). The first deploy also asks to create the
+`cloud-run-source-deploy` Artifact Registry repository, where the images are kept.
 
 ## Updating
 
