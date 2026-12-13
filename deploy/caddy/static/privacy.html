@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy · CSV Analyzer</title>
+<style>
+body{font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#222;background:#fafafa;margin:0}
+main{max-width:760px;margin:0 auto;padding:32px 24px;background:#fff;line-height:1.6}
+h1{font-size:1.8rem;margin:0 0 4px}h2{font-size:1.15rem;margin-top:32px}.note{color:#666;font-size:.9rem}
+a{color:#1b64be}
+</style></head>
+<body><main>
+<h1>Privacy</h1>
+<p class="note">CSV Analyzer at csv.jlbou.dev · last updated 14 December 2026</p>
+<p>CSV Analyzer is a personal, non-commercial project by Joel León
+(<a href="https://github.com/jlbou">github.com/jlbou</a>). This page says what the site keeps,
+for how long, and how to remove it.</p>
+
+<h2>Files you upload</h2>
+<p>Files are analysed in the server's memory and are never written to disk. They are discarded
+when you close the page or the app restarts. The HTML report you download is generated for you
+and not kept.</p>
+
+<h2>Share links (only if you create one)</h2>
+<p>When you choose <b>Create share link</b>, the report is stored on the server and published at a
+random address on <code>s.jlbou.dev</code>. Anyone with that address can open it. The report holds
+results, not your file, but it includes column names, the most frequent values and, if your data
+has coordinates, the location of every row.</p>
+<p>A shared report is deleted automatically 30 days after it was created. You can delete it sooner
+with the delete link shown when you created it; that link is stored nowhere, so only you have it.
+Shared reports are marked so search engines don't index them.</p>
+
+<h2>Usage counts</h2>
+<p>To know whether the app is used, it records each visit, upload, failed upload, report and share
+link with the time, a random id that lasts only while your tab is open, and the size of the data
+(rows, columns, megabytes). Never file names or contents.</p>
+
+<h2>Server logs</h2>
+<p>The web server logs each request (time, address requested, browser) with the visitor's IP
+address shortened before it is written (for example 85.87.13.0), so it doesn't identify a person.
+Logs are deleted after 30 days.</p>
+
+<h2>Cookies</h2>
+<p>No tracking or advertising cookies. The app framework (Streamlit) sets technical cookies it needs
+to work.</p>
+
+<h2>Other services</h2>
+<ul>
+<li>The server is rented from netcup (Germany).</li>
+<li>When a report with a map is opened, your browser loads the map background from Esri
+(arcgisonline.com), which sees your IP address like any website you visit.</li>
+<li>Cloudflare provides the domain's DNS only; your traffic does not pass through it.</li>
+<li>A second copy of the app runs on Streamlit Community Cloud (csv-analyser-jlbou.streamlit.app),
+under Streamlit's own privacy policy. Share links are not available there.</li>
+</ul>
+
+<h2>Questions or removal requests</h2>
+<p>Open an issue at <a href="https://github.com/jlbou/csv-analyser/issues">github.com/jlbou/csv-analyser</a>
+(don't paste personal data in it) and I'll reply there.</p>
+</main></body></html>

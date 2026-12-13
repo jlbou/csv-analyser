@@ -5,8 +5,14 @@ the Docker image from this repository, behind [Caddy](https://caddyserver.com) f
 Why a VPS and not Cloud Run: [ADR-0002](adr/0002-host-the-container-on-a-vps-instead-of-cloud-run.md).
 
 ```
-browser ──https──▶ Caddy (:443, certificate from Let's Encrypt) ──▶ app container (127.0.0.1:8080)
+browser ──https──▶ Caddy (:443, certificates from Let's Encrypt)
+                     ├─ csv.jlbou.dev ──▶ app container (127.0.0.1:8080)   /privacy: static page
+                     ├─ s.jlbou.dev   ──▶ shared reports (files the app wrote, served as-is)
+                     └─ jlbou.dev     ──▶ 302 to csv.jlbou.dev
 ```
+
+Server configuration lives in the repository, in `deploy/`: the Caddyfile and its static pages
+(`deploy/caddy/`) and the daily clean-up of expired share links (`deploy/systemd/`).
 
 ## 1. Server
 
@@ -41,47 +47,69 @@ The file starts with `00-` because sshd keeps the first value it reads for each 
 sudo apt -y install docker.io docker-compose-v2 git
 sudo install -d -o $USER -g $USER /opt/csv-analyser && git clone https://github.com/jlbou/csv-analyser.git /opt/csv-analyser
 cd /opt/csv-analyser && sudo docker build -t csv-analyser .
-sudo install -d -o 10001 -g 10001 /var/lib/csv-analyser
-sudo docker run -d --name csv-analyser --restart unless-stopped -p 127.0.0.1:8080:8080 --memory 1400m --memory-swap 2g -e USAGE_LOG=/data/usage.jsonl -v /var/lib/csv-analyser:/data csv-analyser
+sudo install -d -o 10001 -g 10001 /var/lib/csv-analyser /var/lib/csv-analyser/shares /var/lib/csv-analyser/shares/public
+sudo install -d -m 700 -o 10001 -g 10001 /var/lib/csv-analyser/shares/meta
+sudo docker run -d --name csv-analyser --restart unless-stopped -p 127.0.0.1:8080:8080 --memory 1400m --memory-swap 2g -e USAGE_LOG=/data/usage.jsonl -e SHARES_DIR=/data/shares -v /var/lib/csv-analyser:/data csv-analyser
 ```
 
 - `127.0.0.1:8080`: the app is reachable only from the server itself. Docker opens published
   ports without going through `ufw`, so publishing on all interfaces would expose it unencrypted.
 - `--memory`: a huge upload restarts the app, not the server.
-- `USAGE_LOG` + `/var/lib/csv-analyser`: anonymous usage counts (see below). The folder belongs
-  to uid 10001, the user the container runs as.
+- `/var/lib/csv-analyser` belongs to uid 10001, the user the container runs as. It holds the
+  usage counts (`USAGE_LOG`, see below) and the share links (`SHARES_DIR`): `shares/public` is
+  what `s.jlbou.dev` serves, `shares/meta` (dates and a hash of each delete key) is never served.
 
 ## 3. Domain and HTTPS
 
-1. DNS (Cloudflare): `A` records for `csv`, `@` and `www` → the server's IP, proxy status
+1. DNS (Cloudflare): `A` records for `csv`, `s`, `@` and `www` → the server's IP, proxy status
    **DNS only** (with the proxy on, Cloudflare answers with its own addresses and Caddy can't
    get certificates the simple way).
-2. Caddy, which gets and renews the certificates by itself. `jlbou.dev` redirects to the app
-   for now, with a temporary (302) redirect so browsers don't remember it once a main site
-   takes its place:
+2. Caddy, configured by `deploy/caddy/Caddyfile`, gets and renews the certificates by itself:
 
 ```bash
-sudo mkdir -p /opt/caddy && printf 'csv.jlbou.dev {\n\tencode zstd gzip\n\trequest_body {\n\t\tmax_size 32MB\n\t}\n\treverse_proxy 127.0.0.1:8080\n}\n\njlbou.dev, www.jlbou.dev {\n\tredir https://csv.jlbou.dev{uri} 302\n}\n' | sudo tee /opt/caddy/Caddyfile
-sudo docker run -d --name caddy --restart unless-stopped --network host -v /opt/caddy/Caddyfile:/etc/caddy/Caddyfile:ro -v caddy_data:/data -v caddy_config:/config caddy:2
+sudo mkdir -p /var/log/caddy
+sudo docker run -d --name caddy --restart unless-stopped --network host -v /opt/csv-analyser/deploy/caddy:/etc/caddy:ro -v /var/lib/csv-analyser/shares/public:/srv/shares:ro -v caddy_data:/data -v caddy_config:/config -v /var/log/caddy:/var/log/caddy caddy:2
 ```
 
-After editing the Caddyfile, apply it without downtime:
+What the Caddyfile does:
+- `csv.jlbou.dev`: the app, uploads up to 32 MB, access log with shortened IPs kept 30 days,
+  and the privacy page at `/privacy`.
+- `s.jlbou.dev`: shared reports, on their own origin (report text comes from users), with
+  `noindex`, `Referrer-Policy: no-referrer` (the link's address never reaches the map tile
+  server) and a Content-Security-Policy that only allows the report's own inline code and the
+  map tiles. Missing or expired links show `static/expired.html`.
+- `jlbou.dev` and `www`: a temporary (302) redirect to the app until there is a main site.
+
+After changing the Caddyfile (`git pull`), apply it without downtime:
 
 ```bash
 sudo docker exec caddy caddy validate --config /etc/caddy/Caddyfile && sudo docker exec caddy caddy reload --config /etc/caddy/Caddyfile
 ```
 
+## 4. Daily clean-up of expired share links
+
+```bash
+sudo cp /opt/csv-analyser/deploy/systemd/csv-analyser-purge.* /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now csv-analyser-purge.timer
+```
+
+Run it by hand with `sudo systemctl start csv-analyser-purge`; see when it last ran with
+`systemctl list-timers csv-analyser-purge.timer` and what it did with
+`journalctl -u csv-analyser-purge`.
+
 ## Updating
 
 ```bash
 cd /opt/csv-analyser && git pull && sudo docker build -t csv-analyser .
-sudo docker rm -f csv-analyser && sudo docker run -d --name csv-analyser --restart unless-stopped -p 127.0.0.1:8080:8080 --memory 1400m --memory-swap 2g -e USAGE_LOG=/data/usage.jsonl -v /var/lib/csv-analyser:/data csv-analyser
+sudo docker rm -f csv-analyser && sudo docker run -d --name csv-analyser --restart unless-stopped -p 127.0.0.1:8080:8080 --memory 1400m --memory-swap 2g -e USAGE_LOG=/data/usage.jsonl -e SHARES_DIR=/data/shares -v /var/lib/csv-analyser:/data csv-analyser
+sudo docker exec caddy caddy reload --config /etc/caddy/Caddyfile
 ```
 
 ## Checking it works
 
 - `curl -s https://csv.jlbou.dev/_stcore/health` answers `ok`; `curl -sI https://jlbou.dev` answers `302` to the app.
 - `sudo docker ps` shows `csv-analyser` and `caddy` as `Up`.
+- `curl -sI https://s.jlbou.dev/doesnotexist` answers `404` with the expired page.
 - Logs: `sudo docker logs --tail 50 csv-analyser`, `sudo docker logs --tail 50 caddy`.
 - Memory while analysing a big file: `sudo docker stats --no-stream; free -h`.
 

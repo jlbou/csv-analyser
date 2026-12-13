@@ -46,7 +46,8 @@ with user: # USER
     st.header("Try it yourself")
 
     st.text("Upload any CSV with a header row. Separator, encoding and column types are detected automatically.")
-    st.caption("Files are analysed in memory and never stored. Only anonymous counts (rows, columns, size) are kept.")
+    st.caption("Files are analysed in memory and never stored. Only anonymous counts (rows, columns, size) "
+               "are kept. [Privacy](https://csv.jlbou.dev/privacy)")
 
     uploaded_file = st.file_uploader("Upload your CSV file here (.csv, .tsv, .txt or .csv.gz).",
                                      type=["csv", "tsv", "txt", "gz"])

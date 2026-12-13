@@ -1,0 +1,7 @@
+[Unit]
+Description=Delete expired CSV Analyzer share links
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/docker exec csv-analyser python -m utils.shares purge

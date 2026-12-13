@@ -19,3 +19,21 @@ def test_image_contains_every_module_the_app_needs():
 
 def test_image_listens_on_the_given_port():
     assert "${PORT" in (ROOT / "Dockerfile").read_text()
+
+
+def test_shared_reports_are_served_safely():
+    caddyfile = (ROOT / "deploy" / "caddy" / "Caddyfile").read_text()
+    shares = caddyfile[caddyfile.index("s.jlbou.dev {"):caddyfile.index("jlbou.dev, www.jlbou.dev")]
+    for needed in ("X-Robots-Tag", 'Referrer-Policy "no-referrer"', "Content-Security-Policy",
+                   "default-src 'none'", "frame-ancestors 'none'", "try_files {path}.html", "expired.html"):
+        assert needed in shares, needed
+    assert "unsafe-eval" not in shares
+
+
+def test_static_pages_exist_and_the_app_links_the_privacy_page():
+    static = ROOT / "deploy" / "caddy" / "static"
+    assert "expired or was deleted" in (static / "expired.html").read_text()
+    privacy = (static / "privacy.html").read_text()
+    for topic in ("30 days", "never written to disk", "s.jlbou.dev", "Esri"):
+        assert topic in privacy, topic
+    assert "csv.jlbou.dev/privacy" in (ROOT / "app.py").read_text()

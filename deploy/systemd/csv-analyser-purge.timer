@@ -1,0 +1,10 @@
+[Unit]
+Description=Delete expired CSV Analyzer share links every day
+
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=1h
+Persistent=true
+
+[Install]
+WantedBy=timers.target

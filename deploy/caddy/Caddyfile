@@ -1,0 +1,60 @@
+# Web server for the VPS (see docs/deploy-vps.md). Mounted read-only into the Caddy
+# container as /etc/caddy; after `git pull`, apply it with `caddy reload` (no downtime).
+
+csv.jlbou.dev {
+	encode zstd gzip
+	request_body {
+		max_size 32MB
+	}
+	log {
+		output file /var/log/caddy/csv.log {
+			roll_size 10MiB
+			roll_keep 10
+			roll_keep_for 720h
+		}
+		format filter {
+			request>remote_ip ip_mask 24 48
+			request>client_ip ip_mask 24 48
+			wrap json
+		}
+	}
+	handle /privacy {
+		root * /etc/caddy/static
+		rewrite * /privacy.html
+		file_server
+	}
+	handle {
+		reverse_proxy 127.0.0.1:8080
+	}
+}
+
+# Shared reports. A separate origin: report text comes from users, so nothing it could
+# run would reach the app. Not indexed, and the address is never sent to third parties.
+s.jlbou.dev {
+	encode zstd gzip
+	header {
+		X-Robots-Tag "noindex, nofollow"
+		Referrer-Policy "no-referrer"
+		X-Content-Type-Options "nosniff"
+		Cache-Control "no-store"
+		Content-Security-Policy "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: https://*.arcgisonline.com; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+	}
+	@home path /
+	redir @home https://csv.jlbou.dev 302
+
+	root * /srv/shares
+	try_files {path}.html
+	file_server
+
+	handle_errors {
+		root * /etc/caddy/static
+		rewrite * /expired.html
+		file_server
+	}
+}
+
+# Until there is a main site, the bare domain leads to the app (302: temporary, so
+# browsers don't remember it).
+jlbou.dev, www.jlbou.dev {
+	redir https://csv.jlbou.dev{uri} 302
+}

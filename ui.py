@@ -204,7 +204,7 @@ def render_report_download(df, types, key_prefix, file_name, focus, data_key):
 
 SHARE_NOTICE = ("Anyone with the link can see this report. It includes column names, the most frequent "
                 "values and, if present, the location of every row. It will be stored on the server "
-                "until {date}, unless you delete it sooner.")
+                "until {date}, unless you delete it sooner. [Privacy](https://csv.jlbou.dev/privacy)")
 
 
 @st.cache_resource

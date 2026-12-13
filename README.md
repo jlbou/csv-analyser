@@ -49,6 +49,7 @@ CSV Analyzer/
 ├── tests/                    # pytest suite
 ├── docs/                     # Architecture decisions and the VPS deployment guide
 ├── .streamlit/config.toml    # Server settings (upload limit, headless)
+├── deploy/                   # Server configuration: Caddyfile, static pages, daily clean-up timer
 ├── Dockerfile                # Container image (served at csv.jlbou.dev)
 ├── requirements.txt          # Pinned runtime dependencies
 └── requirements-dev.txt      # Runtime + test dependencies
@@ -107,6 +108,8 @@ This is a portfolio/demo project, not a production tool. A few trade-offs worth 
 ## Deployment
 
 The app runs as a Docker container on a VPS at **[csv.jlbou.dev](https://csv.jlbou.dev)**, behind Caddy for HTTPS (why: [ADR-0002](docs/adr/0002-host-the-container-on-a-vps-instead-of-cloud-run.md); how: [docs/deploy-vps.md](docs/deploy-vps.md)).
+
+There, a prepared report can also be shared as a link for 30 days (read-only, deletable by whoever created it). What the site keeps and for how long: [privacy page](https://csv.jlbou.dev/privacy).
 
 It keeps anonymous usage counts (visits, uploads and reports, with the number of rows, columns and MB; never file names or contents, no cookies): see `utils/usage.py` and [docs/deploy-vps.md](docs/deploy-vps.md#usage-statistics).
 
