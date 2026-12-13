@@ -37,7 +37,9 @@ s.jlbou.dev {
 		Referrer-Policy "no-referrer"
 		X-Content-Type-Options "nosniff"
 		Cache-Control "no-store"
-		Content-Security-Policy "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: https://*.arcgisonline.com; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+		# 'unsafe-eval': Vega compiles chart expressions with new Function(). The report's
+		# scripts are inline anyway, so it adds little; the separate origin is the real wall.
+		Content-Security-Policy "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; img-src data: https://*.arcgisonline.com; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 	}
 	@home path /
 	redir @home https://csv.jlbou.dev 302

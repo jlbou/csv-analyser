@@ -76,8 +76,8 @@ What the Caddyfile does:
   and the privacy page at `/privacy`.
 - `s.jlbou.dev`: shared reports, on their own origin (report text comes from users), with
   `noindex`, `Referrer-Policy: no-referrer` (the link's address never reaches the map tile
-  server) and a Content-Security-Policy that only allows the report's own inline code and the
-  map tiles. Missing or expired links show `static/expired.html`.
+  server) and a Content-Security-Policy that only allows the report's own inline code (with `eval`,
+  which Vega needs to draw charts) and the map tiles. Missing or expired links show `static/expired.html`.
 - `jlbou.dev` and `www`: a temporary (302) redirect to the app until there is a main site.
 
 After changing the Caddyfile (`git pull`), apply it without downtime:

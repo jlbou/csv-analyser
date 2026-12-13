@@ -27,7 +27,8 @@ def test_shared_reports_are_served_safely():
     for needed in ("X-Robots-Tag", 'Referrer-Policy "no-referrer"', "Content-Security-Policy",
                    "default-src 'none'", "frame-ancestors 'none'", "try_files {path}.html", "expired.html"):
         assert needed in shares, needed
-    assert "unsafe-eval" not in shares
+    # Vega needs eval to draw charts (checked in a real browser): nothing else may be loaded.
+    assert "script-src 'unsafe-inline' 'unsafe-eval';" in shares
 
 
 def test_static_pages_exist_and_the_app_links_the_privacy_page():
