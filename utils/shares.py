@@ -24,6 +24,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 ENV_VAR = "SHARES_DIR"
+SHARE_BASE_URL = os.environ.get("SHARE_BASE_URL", "https://s.jlbou.dev")  # where Caddy serves public/
+APP_URL = os.environ.get("APP_URL", "https://csv.jlbou.dev")
 TTL = timedelta(days=30)
 MAX_REPORT_BYTES = 5 * 1024 * 1024      # one report
 MAX_TOTAL_BYTES = 2 * 1024 * 1024 * 1024  # all reports together

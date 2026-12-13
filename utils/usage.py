@@ -17,7 +17,7 @@ from datetime import datetime, timezone
 from statistics import median
 
 ENV_VAR = "USAGE_LOG"
-EVENTS = ("visit", "upload", "upload_error", "report")
+EVENTS = ("visit", "upload", "upload_error", "report", "share_created", "share_deleted")
 
 
 def log_event(kind: str, session: str, rows: int | None = None, columns: int | None = None,
@@ -39,7 +39,7 @@ def log_event(kind: str, session: str, rows: int | None = None, columns: int | N
 
 
 def summarize(lines) -> list[dict]:
-    """Per day: sessions, uploads, failed uploads, reports, median rows and MB of uploads."""
+    """Per day: sessions, uploads, failed uploads, reports, share links, median rows and MB of uploads."""
     days: dict[str, dict] = defaultdict(lambda: {"sessions": set(), "events": Counter(), "rows": [], "mb": []})
     for line in lines:
         try:
@@ -58,6 +58,7 @@ def summarize(lines) -> list[dict]:
         "uploads": v["events"]["upload"],
         "failed": v["events"]["upload_error"],
         "reports": v["events"]["report"],
+        "shares": v["events"]["share_created"],
         "median_rows": int(median(v["rows"])) if v["rows"] else 0,
         "median_mb": round(median(v["mb"]), 2) if v["mb"] else 0,
     } for d, v in sorted(days.items())]
@@ -71,7 +72,7 @@ def main(argv: list[str]) -> None:
         return
     with open(path, encoding="utf-8") as f:
         rows = summarize(f)
-    header = ["day", "sessions", "uploads", "failed", "reports", "median_rows", "median_mb"]
+    header = ["day", "sessions", "uploads", "failed", "reports", "shares", "median_rows", "median_mb"]
     print("  ".join(f"{h:>11}" for h in header))
     for row in rows:
         print("  ".join(f"{row[h]!s:>11}" for h in header))

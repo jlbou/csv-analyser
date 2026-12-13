@@ -344,6 +344,23 @@ def _e(text) -> str:
     return html.escape(str(text))
 
 
+# Only in reports opened from a share link (see add_share_header).
+_SHARE_HEAD = '<meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">'
+
+
+def add_share_header(report_html: str, expires_at: datetime, app_url: str) -> str:
+    """The report as served from a share link: a banner on top (who made it, when the link
+    expires, a way to the app) and tags that keep it out of search engines and keep the
+    link's address from being sent to the map tile server."""
+    date = f"{expires_at.day} {expires_at:%B %Y}"
+    app = _e(app_url)
+    banner = (f"<div class='shared'><span>Shared with <a href='{app}'>CSV Analyzer</a> · "
+              f"this link expires on {date} · content provided by the person who shared it</span>"
+              f"<a class='cta' href='{app}'>Analyze your own CSV</a></div>")
+    report_html = report_html.replace("<head>", "<head>" + _SHARE_HEAD, 1)
+    return report_html.replace("<body>", "<body>" + banner, 1)
+
+
 _CSS = """
 body{font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#222;background:#fafafa;margin:0}
 main{max-width:960px;margin:0 auto;padding:32px 24px;background:#fff}
@@ -363,4 +380,7 @@ details summary{cursor:pointer;color:#1f6feb;margin:8px 0}
 .dot{width:10px;height:10px;border-radius:50%;display:inline-block;margin-right:6px}
 .ok{color:#1b7f3b}.warn{color:#b26a00}.note{color:#666;font-size:.85rem}
 footer{margin-top:48px;color:#888;font-size:.8rem;border-top:1px solid #eee;padding-top:12px}
+.shared{display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap;
+  max-width:960px;margin:0 auto;padding:12px 24px;background:#f2f6fc;color:#444;font-size:.85rem;box-sizing:border-box}
+.shared a{color:#1b64be}.shared .cta{background:#257de0;color:#fff;text-decoration:none;padding:6px 12px;border-radius:6px;white-space:nowrap}
 """

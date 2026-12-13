@@ -2,7 +2,7 @@ import hashlib
 import uuid
 
 import streamlit as st
-from ui import render_analysis
+from ui import render_analysis, render_delete_page
 from utils.loader import CSVLoadError, load_csv
 from utils.usage import log_event
 
@@ -23,6 +23,10 @@ def log_once(kind, key, **shape):
         logged.add((kind, key))
         log_event(kind, session, **shape)
 
+
+if "delete" in st.query_params:  # opened from a share link's delete address
+    render_delete_page(st.query_params.get("delete", ""), st.query_params.get("key", ""))
+    st.stop()
 
 st.title("CSV Analyzer") # Title
 log_once("visit", "page")

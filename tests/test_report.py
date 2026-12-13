@@ -170,3 +170,16 @@ def test_near_duplicate_columns_get_one_chart():
     chosen = _chart_worthy_columns(df, types, focus="price")
     assert "price_quote" not in chosen
     assert ("nights" in chosen) != ("min_nights" in chosen)
+
+
+def test_share_header_adds_banner_and_privacy_tags():
+    from datetime import datetime, timezone
+    from utils.report import add_share_header
+    html = "<!DOCTYPE html><html><head><title>x</title></head><body><main>r</main></body></html>"
+    shared = add_share_header(html, datetime(2027, 1, 13, tzinfo=timezone.utc), "https://csv.example/?a=1&b=2")
+    assert '<meta name="robots" content="noindex">' in shared
+    assert '<meta name="referrer" content="no-referrer">' in shared
+    assert "expires on 13 January 2027" in shared
+    assert "Analyze your own CSV" in shared
+    assert "?a=1&amp;b=2" in shared  # the app address is escaped like any other text
+    assert shared.index("class='shared'") < shared.index("<main>")

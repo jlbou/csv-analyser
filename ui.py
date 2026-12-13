@@ -1,4 +1,7 @@
+import hashlib
 import html
+import os
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pandas as pd
@@ -8,7 +11,9 @@ from utils.analysis import get_summary, get_column_info
 from utils import vl_charts
 from utils.chart_helpers import AGGREGATIONS, MAX_HEATMAP_COLUMNS, NO_VALUE, SEQUENTIAL, TOP_N, color_bins, spearman_with
 from utils.quality import format_number, quality_report
-from utils.report import ReportOptions, build_report
+from utils.report import ReportOptions, add_share_header, build_report
+from utils.shares import ENV_VAR as SHARES_ENV_VAR
+from utils.shares import APP_URL, SHARE_BASE_URL, TTL, ShareError, ShareStore
 from utils.types import ColumnType, name_tokens, apply_types, find_coordinates, infer_column_types
 from utils.usage import log_event
 
@@ -192,6 +197,79 @@ def render_report_download(df, types, key_prefix, file_name, focus, data_key):
         st.download_button("Download report (.html)", st.session_state[report_key],
                            file_name=f"{Path(file_name).stem}_report.html", mime="text/html",
                            key=f"{report_key}_download", type="primary")
+        store = share_store()
+        if store is not None:
+            render_share(store, st.session_state[report_key], key_prefix, df.shape)
+
+
+SHARE_NOTICE = ("Anyone with the link can see this report. It includes column names, the most frequent "
+                "values and, if present, the location of every row. It will be stored on the server "
+                "until {date}, unless you delete it sooner.")
+
+
+@st.cache_resource
+def _store_for(root):
+    return ShareStore(root) if root else None
+
+
+def share_store():
+    """One store per server process (and folder), so the hourly limit counts every visitor's links."""
+    return _store_for(os.environ.get(SHARES_ENV_VAR))
+
+
+def _client_ip():
+    # Behind Caddy, the visitor's address arrives in X-Forwarded-For.
+    forwarded = st.context.headers.get("X-Forwarded-For", "")
+    return forwarded.split(",")[0].strip() or st.context.ip_address or "unknown"
+
+
+def _show_links(share):
+    st.markdown(f"**Link to share** (expires on {share.expires_at.day} {share.expires_at:%B %Y})")
+    st.code(f"{SHARE_BASE_URL}/{share.id}", language=None)
+    st.markdown("**Link to delete it.** Save it now: it is stored nowhere and can't be shown again "
+                "once you leave this page.")
+    st.code(f"{APP_URL}/?delete={share.id}&key={share.delete_key}", language=None)
+
+
+def render_share(store, report_html, key_prefix, shape):
+    """Turn the prepared report into a share link, after an explicit consent."""
+    created = st.session_state.setdefault(f"{key_prefix}_shares", {})
+    digest = hashlib.sha256(report_html.encode("utf-8")).hexdigest()[:16]
+    with st.expander("Share this report"):
+        if digest in created:
+            _show_links(created[digest])
+            return
+        expires = datetime.now(timezone.utc) + TTL
+        st.caption(SHARE_NOTICE.format(date=f"{expires.day} {expires:%B %Y}"))
+        agreed = st.checkbox("I understand that anyone with the link can see this report",
+                             key=f"{key_prefix}_share_ok_{digest}")
+        if st.button("Create link", disabled=not agreed, key=f"{key_prefix}_share_create_{digest}"):
+            try:
+                share = store.create(add_share_header(report_html, expires, APP_URL), client=_client_ip())
+            except ShareError as e:
+                st.error(str(e))
+                return
+            created[digest] = share
+            log_event("share_created", st.session_state.get("usage_session", "?"), rows=shape[0], columns=shape[1])
+            _show_links(share)
+
+
+def render_delete_page(share_id, key):
+    """Opened from a delete link. Asks before deleting: chat apps open links by themselves
+    to show a preview, and that must not delete anything."""
+    st.title("Delete a shared report")
+    store = share_store()
+    if store is None:
+        st.info("Share links are not available on this server.")
+        return
+    st.write("This deletes the shared report for everyone who has the link. It can't be undone.")
+    if st.button("Delete this link", type="primary"):
+        if store.delete(share_id, key):
+            log_event("share_deleted", st.session_state.get("usage_session", "?"))
+            st.success("The link was deleted. Anyone who opens it now will see that it no longer exists.")
+        else:
+            st.error("Nothing was deleted: this link doesn't exist, has expired, or the key is not right.")
+    st.link_button("Go to CSV Analyzer", APP_URL)
 
 
 def _default_report_group(df, types):
