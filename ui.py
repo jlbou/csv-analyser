@@ -10,6 +10,7 @@ from utils.chart_helpers import AGGREGATIONS, MAX_HEATMAP_COLUMNS, NO_VALUE, SEQ
 from utils.quality import format_number, quality_report
 from utils.report import ReportOptions, build_report
 from utils.types import ColumnType, name_tokens, apply_types, find_coordinates, infer_column_types
+from utils.usage import log_event
 
 TYPE_OPTIONS = [t.value for t in ColumnType]
 CHARTABLE = {ColumnType.NUMERIC, ColumnType.CATEGORICAL, ColumnType.DATETIME}
@@ -186,6 +187,7 @@ def render_report_download(df, types, key_prefix, file_name, focus, data_key):
             coordinates=find_coordinates(df, types),
         )
         st.session_state[report_key] = cached_report(df, types, options, data_key)
+        log_event("report", st.session_state.get("usage_session", "?"), rows=df.shape[0], columns=df.shape[1])
     if report_key in st.session_state:
         st.download_button("Download report (.html)", st.session_state[report_key],
                            file_name=f"{Path(file_name).stem}_report.html", mime="text/html",

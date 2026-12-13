@@ -41,6 +41,7 @@ CSV Analyzer/
 │   ├── vl_charts.py          # Interactive charts, shared by the app and the report (Vega-Lite/Altair)
 │   ├── chart_helpers.py      # Palette, number formatting, correlation, colour bins
 │   ├── report.py             # Self-contained HTML report
+│   ├── usage.py              # Anonymous usage counts (only where USAGE_LOG is set)
 │   └── vendor/               # Leaflet 1.9.4 and Vega/Vega-Lite/vega-embed + licenses, embedded in the report
 ├── data/
 │   └── clients_purchases.csv # Sample dataset used in the demo tab
@@ -105,6 +106,8 @@ This is a portfolio/demo project, not a production tool. A few trade-offs worth 
 ## Deployment
 
 The app runs as a Docker container on a VPS at **[csv.jlbou.dev](https://csv.jlbou.dev)**, behind Caddy for HTTPS (why: [ADR-0002](docs/adr/0002-host-the-container-on-a-vps-instead-of-cloud-run.md); how: [docs/deploy-vps.md](docs/deploy-vps.md)).
+
+It keeps anonymous usage counts (visits, uploads and reports, with the number of rows, columns and MB; never file names or contents, no cookies): see `utils/usage.py` and [docs/deploy-vps.md](docs/deploy-vps.md#usage-statistics).
 
 A second copy runs on [Streamlit Community Cloud](https://csv-analyser-jlbou.streamlit.app/). If you redeploy it yourself, make sure the Python version is pinned to **3.12** in the deployment's "Advanced settings" (not just in `.python-version`, which Streamlit Cloud doesn't always honor). At the time of writing, Streamlit Cloud defaults new deployments to Python 3.14, which causes a `Segmentation fault` on startup because some native dependencies (numpy, pandas) don't yet have stable prebuilt wheels for that version.
 
