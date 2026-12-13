@@ -42,6 +42,7 @@ CSV Analyzer/
 │   ├── chart_helpers.py      # Palette, number formatting, correlation, colour bins
 │   ├── report.py             # Self-contained HTML report
 │   ├── usage.py              # Anonymous usage counts (only where USAGE_LOG is set)
+│   ├── shares.py             # Share links: store reports for 30 days (only where SHARES_DIR is set)
 │   └── vendor/               # Leaflet 1.9.4 and Vega/Vega-Lite/vega-embed + licenses, embedded in the report
 ├── data/
 │   └── clients_purchases.csv # Sample dataset used in the demo tab
