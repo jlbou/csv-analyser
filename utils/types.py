@@ -11,6 +11,9 @@ import re
 from enum import Enum
 
 import pandas as pd
+import pyarrow as pa
+import pyarrow.compute as pc
+from pandas.arrays import ArrowStringArray
 
 
 class ColumnType(str, Enum):
@@ -31,6 +34,9 @@ TEXT_MIN_MEAN_LENGTH = 40
 # random sample of this size gives the same answer as the whole column; the
 # cheap checks (uniqueness, constant) still look at every value.
 INFER_SAMPLE_SIZE = 5000
+PROBE_SIZE = 200  # quick look before parsing the whole sample
+DATE_PROBE_SIZE = 1000  # values used to pick which date formats to try on a whole column
+PROBE_MIN_RATIO = 0.5  # far below the real thresholds: only rules out columns that clearly aren't
 
 # Name tokens that mean "these digits are a code, not a quantity".
 CODE_NAME_TOKENS = {"code", "zip", "postal", "cp", "phone", "tel"}
@@ -52,6 +58,11 @@ URL_MIN_RATIO = 0.90
 _COMMA_DECIMAL = re.compile(r"^[+-]?\d{1,3}(\.\d{3})*(,\d+)?$|^[+-]?\d+(,\d+)?$")
 _THOUSANDS_COMMA = re.compile(r"^[+-]?\d{1,3}(,\d{3})+(\.\d+)?$")  # 1,234.56 (English style)
 _NOISE = r"[€$£¥\s\u00a0]"  # currency symbols and spaces, removed before parsing
+# Every character Python's \s matches (str.isspace), written out for Arrow's regex
+# engine (RE2), whose \s is ASCII-only: both patterns remove exactly the same.
+_UNICODE_SPACES = (0x9, 0xA, 0xB, 0xC, 0xD, 0x1C, 0x1D, 0x1E, 0x1F, 0x20, 0x85, 0xA0, 0x1680,
+                   *range(0x2000, 0x200B), 0x2028, 0x2029, 0x202F, 0x205F, 0x3000)
+_NOISE_RE2 = "[€$£¥" + "".join(f"\\x{{{c:x}}}" for c in _UNICODE_SPACES) + "]"
 _BOOLEAN_VALUES = {"true", "false", "yes", "no", "sí", "si", "y", "n", "t", "f"}
 
 
@@ -72,7 +83,11 @@ def infer_column_type(raw: pd.Series, name: str = "") -> ColumnType:
     looks_unique = len(values) >= IDENTIFIER_MIN_ROWS and distinct / len(values) >= IDENTIFIER_MIN_UNIQUE_RATIO
     sample = values.sample(INFER_SAMPLE_SIZE, random_state=0) if len(values) > INFER_SAMPLE_SIZE else values
 
-    if _parse_ratio(to_number(sample)) >= NUMERIC_MIN_RATIO:
+    # Free text (descriptions, names) can't be numbers or dates; a small random
+    # probe rules that out before the slow parse of the whole sample.
+    probe = sample.sample(PROBE_SIZE, random_state=0) if len(sample) > PROBE_SIZE else sample
+
+    if _parse_ratio(to_number(probe)) >= PROBE_MIN_RATIO and _parse_ratio(to_number(sample)) >= NUMERIC_MIN_RATIO:
         if tokens & ID_NAME_TOKENS:
             # A unique id names a row; a repeated one (host_id) groups rows.
             return ColumnType.IDENTIFIER if looks_unique else ColumnType.CATEGORICAL
@@ -82,7 +97,7 @@ def infer_column_type(raw: pd.Series, name: str = "") -> ColumnType:
             return ColumnType.CATEGORICAL  # a constant has no mean worth showing
         return ColumnType.NUMERIC
 
-    if _parse_ratio(to_datetime(sample)) >= DATETIME_MIN_RATIO:
+    if _parse_ratio(to_datetime(probe)) >= PROBE_MIN_RATIO and _parse_ratio(to_datetime(sample)) >= DATETIME_MIN_RATIO:
         return ColumnType.DATETIME
 
     if sample.str.match(r"^https?://").mean() >= URL_MIN_RATIO:
@@ -108,15 +123,15 @@ def apply_types(raw: pd.DataFrame, types: dict[str, ColumnType]) -> tuple[pd.Dat
     failed: dict[str, int] = {}
     for col in raw.columns:
         column_type = ColumnType(types.get(col, ColumnType.CATEGORICAL))
-        series = raw[col]
+        text = _clean(raw[col])
         if column_type is ColumnType.NUMERIC:
-            converted = to_number(series)
+            converted = _number_from_clean(text)
         elif column_type is ColumnType.DATETIME:
-            converted = to_datetime(series)
+            converted = _datetime_from_clean(text)
         else:
-            converted = series.str.strip()
+            converted = text
 
-        lost = int((_non_empty_mask(series) & converted.isna()).sum())
+        lost = int((_non_empty_mask(text) & converted.isna()).sum())
         if lost:
             failed[col] = lost
         df[col] = converted
@@ -134,8 +149,11 @@ def to_number(series: pd.Series) -> pd.Series:
     reads more values wins. On a tie the order is dot, then decimal comma
     (so an ambiguous "1,234" is read as 1.234).
     """
-    text = series.astype("string").str.strip()
-    text = text.str.replace(_NOISE, "", regex=True).str.replace(r"%$", "", regex=True)
+    return _number_from_clean(_clean(series))
+
+
+def _number_from_clean(text: pd.Series) -> pd.Series:
+    text = _remove_noise(text).str.replace(r"%$", "", regex=True)
 
     dot_style = pd.to_numeric(text, errors="coerce")
 
@@ -145,20 +163,32 @@ def to_number(series: pd.Series) -> pd.Series:
     comma = text.where(looks_comma).str.replace(".", "", regex=False).str.replace(",", ".", regex=False)
     comma_style = pd.to_numeric(comma, errors="coerce")
 
-    looks_thousands = text.str.match(_THOUSANDS_COMMA).fillna(False).astype(bool)
-    thousands = text.where(~looks_thousands, text.str.replace(",", "", regex=False))
-    thousands_style = pd.to_numeric(thousands, errors="coerce")
+    candidates = [dot_style, comma_style]
+    if text.str.contains(",", regex=False).any():  # "1,234.5" needs a comma
+        looks_thousands = text.str.match(_THOUSANDS_COMMA).fillna(False).astype(bool)
+        thousands = text.where(~looks_thousands, text.str.replace(",", "", regex=False))
+        candidates.append(pd.to_numeric(thousands, errors="coerce"))
 
-    candidates = [dot_style, comma_style, thousands_style]
     best = max(candidates, key=lambda parsed: parsed.notna().sum())  # max keeps the first on ties
     return best.astype("Float64")
 
 
 def to_datetime(series: pd.Series) -> pd.Series:
     """Parse dates with the single format (from DATE_FORMATS) that fits the most values."""
-    text = series.astype("string").str.strip()
-    best = pd.Series(pd.NaT, index=series.index, dtype="datetime64[ns]")
-    for fmt in DATE_FORMATS:
+    return _datetime_from_clean(_clean(series))
+
+
+def _datetime_from_clean(text: pd.Series) -> pd.Series:
+    # Formats that read nothing in a random sample can't win on the whole column
+    # (in practice): only the others are tried on every value.
+    formats = DATE_FORMATS
+    filled = text.dropna()
+    if len(filled) > DATE_PROBE_SIZE:
+        probe = filled.sample(DATE_PROBE_SIZE, random_state=0)
+        hits = [f for f in DATE_FORMATS if pd.to_datetime(probe, format=f, errors="coerce").notna().any()]
+        formats = hits or DATE_FORMATS
+    best = pd.Series(pd.NaT, index=text.index, dtype="datetime64[ns]")
+    for fmt in formats:
         parsed = pd.to_datetime(text, format=fmt, errors="coerce")
         if parsed.notna().sum() > best.notna().sum():
             best = parsed
@@ -185,13 +215,29 @@ def find_coordinates(df: pd.DataFrame, types: dict[str, ColumnType]) -> tuple[st
 
 # ------------------------------------------------------------------ helpers
 
-def _non_empty_mask(series: pd.Series) -> pd.Series:
-    text = series.astype("string").str.strip()
+def _clean(series: pd.Series) -> pd.Series:
+    """Stripped text. Columns read by utils.loader are text already: no conversion then."""
+    text = series if isinstance(series.dtype, pd.StringDtype) else series.astype("string")
+    return text.str.strip()
+
+
+def _remove_noise(text: pd.Series) -> pd.Series:
+    """Drop currency symbols and spaces. pandas runs this pattern in Python, value by
+    value; Arrow runs it natively and several times faster, with the same result."""
+    if isinstance(text.array, ArrowStringArray):
+        cleaned = pc.replace_substring_regex(pa.array(text.array), pattern=_NOISE_RE2, replacement="")
+        return pd.Series(pd.array(cleaned, dtype=text.dtype), index=text.index, name=text.name)
+    return text.str.replace(_NOISE, "", regex=True)
+
+
+def _non_empty_mask(text: pd.Series) -> pd.Series:
+    """text: already cleaned with _clean."""
     return text.notna() & (text != "")
 
 
 def _non_empty(series: pd.Series) -> pd.Series:
-    return series[_non_empty_mask(series)].astype("string").str.strip()
+    text = _clean(series)
+    return text[_non_empty_mask(text)]
 
 
 def _parse_ratio(parsed: pd.Series) -> float:

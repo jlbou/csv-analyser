@@ -1,3 +1,5 @@
+import hashlib
+
 import streamlit as st
 from ui import render_analysis
 from utils.loader import CSVLoadError, load_csv
@@ -21,7 +23,8 @@ with demo: # DEMO
     except CSVLoadError as e:
         st.error(str(e))
     else:
-        render_analysis(loaded.df, key_prefix="demo", file_name="clients_purchases.csv")
+        render_analysis(loaded.df, key_prefix="demo", file_name="clients_purchases.csv",
+                        data_key="demo:clients_purchases.csv")
 
 with user: # USER
     st.header("Try it yourself")
@@ -31,12 +34,14 @@ with user: # USER
     uploaded_file = st.file_uploader("Upload your CSV file here (.csv, .tsv, .txt or .csv.gz).",
                                      type=["csv", "tsv", "txt", "gz"])
     if uploaded_file is not None:
+        content = uploaded_file.getvalue()
         try:
-            loaded = cached_load(uploaded_file.getvalue())
+            loaded = cached_load(content)
         except CSVLoadError as e:
             st.error(str(e))
             st.stop()
 
         separator = "tab" if loaded.separator == "\t" else f"'{loaded.separator}'"
         st.success(f"File loaded. Detected separator: {separator}, encoding: {loaded.encoding}.")
-        render_analysis(loaded.df, key_prefix="user", file_name=uploaded_file.name)
+        render_analysis(loaded.df, key_prefix="user", file_name=uploaded_file.name,
+                        data_key=hashlib.sha256(content).hexdigest())

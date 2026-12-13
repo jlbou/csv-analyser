@@ -34,19 +34,55 @@ def show_chart(chart, stretch=True):
         st.altair_chart(chart, theme=None, width="stretch" if stretch else "content")
 
 
+# The cached steps below take the data with a leading underscore, which Streamlit
+# does not hash: hashing a large DataFrame on every rerun costs about as much as
+# some of the steps. data_key (a hash of the file, computed once) stands for it.
+
 @st.cache_data(show_spinner="Detecting column types...")
-def cached_infer(raw):
-    return infer_column_types(raw)
+def cached_infer(_raw, data_key):
+    return infer_column_types(_raw)
 
 
 @st.cache_data(show_spinner="Converting columns...")
-def cached_apply(raw, types):
-    return apply_types(raw, types)
+def cached_apply(_raw, types, data_key):
+    return apply_types(_raw, types)
 
 
-def render_type_editor(raw, key_prefix):
+@st.cache_data(show_spinner=False)
+def cached_summary(_df, types, data_key):
+    return get_summary(_df)
+
+
+@st.cache_data(show_spinner=False)
+def cached_target_chart(_df, types, data_key, focus):
+    return vl_charts.target_correlation(_df, focus)
+
+
+@st.cache_data(show_spinner=False)
+def cached_heatmap(_df, types, data_key, numeric, focus):
+    shown = _heatmap_columns(_df, list(numeric), focus)
+    return shown, vl_charts.correlation(_df[shown])
+
+
+@st.cache_data(show_spinner=False)
+def cached_map_points(_df, types, data_key, lat, lon, focus):
+    points = _df[[lat, lon]].dropna().astype(float).rename(columns={lat: "lat", lon: "lon"})
+    if not focus:
+        points["color"] = MAP_COLORS[2]
+        return points, [], 0
+    values = _df.loc[points.index, focus]
+    points["color"], legend = color_bins(values, MAP_COLORS, MAP_NO_VALUE)
+    return points, legend, int(values.isna().sum())
+
+
+def data_key_of(raw):
+    """A content hash for callers that don't have the file's own (tests, other UIs)."""
+    return str(pd.util.hash_pandas_object(raw, index=True).sum()) + "|" + "|".join(map(str, raw.columns))
+
+
+def render_type_editor(raw, key_prefix, data_key):
     """Show the detected type of every column and let the user correct it."""
-    detected = cached_infer(raw)
+    detected = cached_infer(raw, data_key)
 
     st.subheader("Column types")
     st.caption("Detected automatically. If a guess is wrong (e.g. a postal code read as a number), change it here.")
@@ -68,16 +104,20 @@ def render_type_editor(raw, key_prefix):
     return {row.column: ColumnType(row.type) for row in edited.itertuples()}
 
 
-def render_analysis(raw, key_prefix="", file_name="data.csv"):
-    """Render the analysis of a DataFrame read as text by utils.loader."""
+def render_analysis(raw, key_prefix="", file_name="data.csv", data_key=None):
+    """Render the analysis of a DataFrame read as text by utils.loader.
 
-    types = render_type_editor(raw, key_prefix)
-    df, failed = cached_apply(raw, types)
+    data_key identifies the data for the caches (e.g. a hash of the uploaded file);
+    without one it is computed from the DataFrame.
+    """
+    data_key = data_key or data_key_of(raw)
+    types = render_type_editor(raw, key_prefix, data_key)
+    df, failed = cached_apply(raw, types, data_key)
     for column, count in failed.items():
         st.warning(f"{count} value(s) in '{column}' could not be read as {types[column].value} and were left empty.")
 
-    summary = get_summary(df)
-    quality = cached_quality(df, types)
+    summary = cached_summary(df, types, data_key)
+    quality = cached_quality(df, types, data_key)
 
     col1, col2, col3, col4 = st.columns(4)
     col1.metric("Rows", f"{summary['Number of rows']:,}")
@@ -86,7 +126,7 @@ def render_analysis(raw, key_prefix="", file_name="data.csv"):
     col4.metric("Columns to review", len(quality))
 
     focus = render_focus_picker(df, types, key_prefix)
-    render_report_download(df, types, key_prefix, file_name, focus)
+    render_report_download(df, types, key_prefix, file_name, focus, data_key)
 
     render_quality(quality, summary['Number of duplicated'])
 
@@ -100,18 +140,18 @@ def render_analysis(raw, key_prefix="", file_name="data.csv"):
 
     coordinates = find_coordinates(df, types)
     if coordinates:
-        render_map(df, *coordinates, focus)
+        render_map(df, types, data_key, *coordinates, focus)
 
     if focus:
         st.subheader(f"What moves with {focus}")
-        show_chart(vl_charts.target_correlation(df, focus))
+        show_chart(cached_target_chart(df, types, data_key, focus))
 
-    render_relationships(df, types, key_prefix, focus, exclude=coordinates or ())
+    render_relationships(df, types, key_prefix, data_key, focus, exclude=coordinates or ())
 
 
 @st.cache_data(show_spinner="Checking data quality...")
-def cached_quality(df, types):
-    return quality_report(df, types)
+def cached_quality(_df, types, data_key):
+    return quality_report(_df, types)
 
 
 def render_quality(quality, duplicates):
@@ -128,12 +168,12 @@ def render_quality(quality, duplicates):
 
 
 @st.cache_data(show_spinner="Building the report...")
-def cached_report(df, types, options):
-    return build_report(df, types, options)
+def cached_report(_df, types, options, data_key):
+    return build_report(_df, types, options)
 
 
 @st.fragment
-def render_report_download(df, types, key_prefix, file_name, focus):
+def render_report_download(df, types, key_prefix, file_name, focus, data_key):
     """Build the HTML report only when asked (it draws every chart), then offer it."""
     report_key = f"{key_prefix}_report"
     if st.button("Prepare HTML report", key=f"{report_key}_build",
@@ -145,7 +185,7 @@ def render_report_download(df, types, key_prefix, file_name, focus):
             agg=st.session_state.get(f"{key_prefix}_rel_agg", "mean"),
             coordinates=find_coordinates(df, types),
         )
-        st.session_state[report_key] = cached_report(df, types, options)
+        st.session_state[report_key] = cached_report(df, types, options, data_key)
     if report_key in st.session_state:
         st.download_button("Download report (.html)", st.session_state[report_key],
                            file_name=f"{Path(file_name).stem}_report.html", mime="text/html",
@@ -170,18 +210,12 @@ def render_focus_picker(df, types, key_prefix):
     return None if choice == NO_FOCUS else choice
 
 
-def render_map(df, lat, lon, focus):
+def render_map(df, types, data_key, lat, lon, focus):
     """Points on a map; coloured by the focus column when there is one, with a legend."""
     st.subheader("Map")
-    points = df[[lat, lon]].dropna().astype(float).rename(columns={lat: "lat", lon: "lon"})
-    if focus:
-        values = df.loc[points.index, focus]
-        points["color"], legend = color_bins(values, MAP_COLORS, MAP_NO_VALUE)
-    else:
-        points["color"], legend = MAP_COLORS[2], []
+    points, legend, missing = cached_map_points(df, types, data_key, lat, lon, focus)
     st.map(points, latitude="lat", longitude="lon", color="color", size=12)
     if legend:
-        missing = int(values.isna().sum())
         _map_legend(focus, legend, missing)
 
 
@@ -230,7 +264,7 @@ def render_column_chart(series, column_type):
 
 
 @st.fragment
-def render_relationships(df, types, key_prefix, focus=None, exclude=()):
+def render_relationships(df, types, key_prefix, data_key, focus=None, exclude=()):
     """Let the user cross a numeric column with a categorical or date column.
 
     A fragment: changing value, group or aggregation reruns only this section.
@@ -257,11 +291,11 @@ def render_relationships(df, types, key_prefix, focus=None, exclude=()):
 
     if len(numeric) >= 2:
         st.subheader("Correlation")
-        shown = _heatmap_columns(df, numeric, focus)
+        shown, heatmap = cached_heatmap(df, types, data_key, tuple(numeric), focus)
         if len(shown) < len(numeric):
             st.caption(f"Showing {len(shown)} of {len(numeric)} numeric columns"
                        + (f": the ones most related to {focus}." if focus else ". Pick a focus column to choose them."))
-        show_chart(vl_charts.correlation(df[shown]), stretch=False)
+        show_chart(heatmap, stretch=False)
 
 
 def _columns_of(df, types, column_type):

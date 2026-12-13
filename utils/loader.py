@@ -52,11 +52,13 @@ def load_csv(source) -> LoadedCSV:
     if not raw.strip():
         raise CSVLoadError("The file is empty.")
 
-    text, encoding = _decode(raw)
-    separator = _detect_separator(text)
+    encoding = _detect_encoding(raw)
+    separator = _detect_separator(raw[:SNIFF_SAMPLE_CHARS].decode(encoding, errors="ignore"))
 
     try:
-        df = pd.read_csv(io.StringIO(text), sep=separator, dtype=str)
+        # From the bytes, not from a decoded copy: pandas decodes while it parses,
+        # which is faster and holds one copy of the file in memory instead of two.
+        df = pd.read_csv(io.BytesIO(raw), sep=separator, dtype=str, encoding=encoding)
     except pd.errors.EmptyDataError as e:
         raise CSVLoadError("The file has no columns.") from e
     except pd.errors.ParserError as e:
@@ -81,10 +83,11 @@ def _read_bytes(source) -> bytes:
     return source.read()
 
 
-def _decode(raw: bytes) -> tuple[str, str]:
+def _detect_encoding(raw: bytes) -> str:
     for encoding in ENCODINGS:
         try:
-            return raw.decode(encoding), encoding
+            raw.decode(encoding)
+            return encoding
         except UnicodeDecodeError:
             continue
     raise CSVLoadError("Could not detect the file encoding.")  # unreachable with latin-1, kept as a guard

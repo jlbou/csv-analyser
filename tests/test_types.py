@@ -177,3 +177,17 @@ def test_big_columns_are_sampled_but_uniqueness_uses_every_value():
     assert infer_column_type(ids) is ColumnType.IDENTIFIER
     prices = s(*[f"${i % 500 + 10}.00" for i in range(12_000)])
     assert infer_column_type(prices, name="price") is ColumnType.NUMERIC
+
+
+def test_arrow_noise_pattern_covers_every_python_space():
+    import sys
+    from utils.types import _UNICODE_SPACES
+    assert set(_UNICODE_SPACES) == {c for c in range(sys.maxunicode + 1) if chr(c).isspace()}
+
+
+def test_arrow_and_python_noise_removal_agree():
+    import pandas as pd
+    from utils.types import _NOISE, _remove_noise
+    values = ["1 234", "12 €", "　$5", "x 9", None, "€ 1.234,5", "£7", "¥ 8\t"]
+    arrow = pd.Series(values, dtype="str")
+    assert _remove_noise(arrow).tolist() == arrow.str.replace(_NOISE, "", regex=True).tolist()
