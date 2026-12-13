@@ -1,9 +1,9 @@
-# Used by the Docker image (Cloud Run). Streamlit Community Cloud reads it too,
+# Used by the Docker image (VPS). Streamlit Community Cloud reads it too,
 # so keep it to settings that are right in both places.
 
 [server]
 headless = true
-# Cloud Run rejects HTTP/1 requests over 32 MiB, so uploads must stay below that.
+# Caddy on the VPS rejects requests over 32 MB (as Cloud Run would), so uploads stay below that.
 # The app still checks 50 MB once a .gz file is decompressed.
 maxUploadSize = 30
 

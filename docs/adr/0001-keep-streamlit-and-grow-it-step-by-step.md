@@ -1,7 +1,7 @@
 # ADR-0001: Keep Streamlit and grow it step by step instead of rewriting the frontend
 
 **Date**: 2026-12-12
-**Status**: accepted
+**Status**: accepted (step 3 amended by [ADR-0002](0002-host-the-container-on-a-vps-instead-of-cloud-run.md))
 **Deciders**: Joel León (jlbou)
 
 ## Context
@@ -14,7 +14,7 @@ We keep Streamlit as the product and grow it in small steps that each ship on th
 
 1. Interactive charts with Vega-Lite inside Streamlit (`st.vega_lite_chart`). The chart specs are plain JSON, so they carry over to any future frontend.
 2. Measure usage (analytics) to learn whether people come back.
-3. Own domain: run the same Streamlit app in a Docker container on Google Cloud Run, because Streamlit Community Cloud only offers `*.streamlit.app` subdomains.
+3. Own domain: run the same Streamlit app in a Docker container on Google Cloud Run, because Streamlit Community Cloud only offers `*.streamlit.app` subdomains. *(2026-12-13: moved to a VPS, see ADR-0002.)*
 
 A separate API (FastAPI) and a new frontend (React) wait until real users ask for something Streamlit cannot do.
 

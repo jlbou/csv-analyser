@@ -1,4 +1,4 @@
-# Container for Google Cloud Run (see docs/deploy-cloud-run.md).
+# Container served at csv.jlbou.dev (see docs/deploy-vps.md).
 # Streamlit Community Cloud ignores this file.
 FROM python:3.12-slim
 
@@ -22,5 +22,5 @@ COPY .streamlit ./.streamlit
 RUN useradd --create-home --uid 10001 app
 USER app
 
-# Cloud Run sends the port in $PORT (8080 by default).
+# Listens on $PORT if set (as Cloud Run does), else 8080.
 CMD ["sh", "-c", "exec streamlit run app.py --server.port=${PORT:-8080} --server.address=0.0.0.0"]

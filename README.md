@@ -45,9 +45,9 @@ CSV Analyzer/
 ├── data/
 │   └── clients_purchases.csv # Sample dataset used in the demo tab
 ├── tests/                    # pytest suite
-├── docs/                     # Architecture decisions and the Cloud Run guide
+├── docs/                     # Architecture decisions and the VPS deployment guide
 ├── .streamlit/config.toml    # Server settings (upload limit, headless)
-├── Dockerfile                # Container image for Google Cloud Run
+├── Dockerfile                # Container image (served at csv.jlbou.dev)
 ├── requirements.txt          # Pinned runtime dependencies
 └── requirements-dev.txt      # Runtime + test dependencies
 ```
@@ -102,11 +102,11 @@ This is a portfolio/demo project, not a production tool. A few trade-offs worth 
 - "Extreme values" are a heuristic (more than 3× the 99th percentile, zeros or negatives where the rest of the column has none). They point at values worth checking, not at confirmed errors.
 - The Streamlit UI itself is only checked manually; the logic behind it (loading, type detection, analysis, charts) has automated tests.
 
-## Deployment note
+## Deployment
 
-The app is deployed on [Streamlit Community Cloud](https://csv-analyser-jlbou.streamlit.app/). If you redeploy it yourself, make sure the Python version is pinned to **3.12** in the deployment's "Advanced settings" (not just in `.python-version`, which Streamlit Cloud doesn't always honor). At the time of writing, Streamlit Cloud defaults new deployments to Python 3.14, which causes a `Segmentation fault` on startup because some native dependencies (numpy, pandas) don't yet have stable prebuilt wheels for that version.
+The app runs as a Docker container on a VPS at **[csv.jlbou.dev](https://csv.jlbou.dev)**, behind Caddy for HTTPS (why: [ADR-0002](docs/adr/0002-host-the-container-on-a-vps-instead-of-cloud-run.md); how: [docs/deploy-vps.md](docs/deploy-vps.md)).
 
-A second copy runs as a container on Google Cloud Run, the first step towards an own domain (see [ADR-0001](docs/adr/0001-keep-streamlit-and-grow-it-step-by-step.md)). How to deploy it, and what it can cost, is in [docs/deploy-cloud-run.md](docs/deploy-cloud-run.md).
+A second copy runs on [Streamlit Community Cloud](https://csv-analyser-jlbou.streamlit.app/). If you redeploy it yourself, make sure the Python version is pinned to **3.12** in the deployment's "Advanced settings" (not just in `.python-version`, which Streamlit Cloud doesn't always honor). At the time of writing, Streamlit Cloud defaults new deployments to Python 3.14, which causes a `Segmentation fault` on startup because some native dependencies (numpy, pandas) don't yet have stable prebuilt wheels for that version.
 
 ## License
 
