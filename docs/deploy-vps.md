@@ -50,12 +50,22 @@ sudo docker run -d --name csv-analyser --restart unless-stopped -p 127.0.0.1:808
 
 ## 3. Domain and HTTPS
 
-1. DNS (Cloudflare): an `A` record `csv` → the server's IP, proxy status **DNS only**.
-2. Caddy, which gets and renews the certificate by itself:
+1. DNS (Cloudflare): `A` records for `csv`, `@` and `www` → the server's IP, proxy status
+   **DNS only** (with the proxy on, Cloudflare answers with its own addresses and Caddy can't
+   get certificates the simple way).
+2. Caddy, which gets and renews the certificates by itself. `jlbou.dev` redirects to the app
+   for now, with a temporary (302) redirect so browsers don't remember it once a main site
+   takes its place:
 
 ```bash
-sudo mkdir -p /opt/caddy && printf 'csv.jlbou.dev {\n\tencode zstd gzip\n\trequest_body {\n\t\tmax_size 32MB\n\t}\n\treverse_proxy 127.0.0.1:8080\n}\n' | sudo tee /opt/caddy/Caddyfile
+sudo mkdir -p /opt/caddy && printf 'csv.jlbou.dev {\n\tencode zstd gzip\n\trequest_body {\n\t\tmax_size 32MB\n\t}\n\treverse_proxy 127.0.0.1:8080\n}\n\njlbou.dev, www.jlbou.dev {\n\tredir https://csv.jlbou.dev{uri} 302\n}\n' | sudo tee /opt/caddy/Caddyfile
 sudo docker run -d --name caddy --restart unless-stopped --network host -v /opt/caddy/Caddyfile:/etc/caddy/Caddyfile:ro -v caddy_data:/data -v caddy_config:/config caddy:2
+```
+
+After editing the Caddyfile, apply it without downtime:
+
+```bash
+sudo docker exec caddy caddy validate --config /etc/caddy/Caddyfile && sudo docker exec caddy caddy reload --config /etc/caddy/Caddyfile
 ```
 
 ## Updating
@@ -67,7 +77,7 @@ sudo docker rm -f csv-analyser && sudo docker run -d --name csv-analyser --resta
 
 ## Checking it works
 
-- `curl -s https://csv.jlbou.dev/_stcore/health` answers `ok`.
+- `curl -s https://csv.jlbou.dev/_stcore/health` answers `ok`; `curl -sI https://jlbou.dev` answers `302` to the app.
 - `sudo docker ps` shows `csv-analyser` and `caddy` as `Up`.
 - Logs: `sudo docker logs --tail 50 csv-analyser`, `sudo docker logs --tail 50 caddy`.
 - Memory while analysing a big file: `sudo docker stats --no-stream; free -h`.
