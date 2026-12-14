@@ -2,6 +2,7 @@
 // - While the file is processed, ask the server for the page's content every second and
 //   show it, so column names and types appear as soon as they are known.
 // - Filter the column list as you type, opening the folded part when needed.
+// - Show the statistics of the column chosen in the list (all of them without JavaScript).
 (function () {
   "use strict";
   var root = document.getElementById("analysis");
@@ -27,6 +28,20 @@
     });
   }
 
+  function wireStats() {
+    var choose = document.getElementById("stats-choose");
+    var select = document.getElementById("stats-column");
+    if (!choose || !select) return;
+    choose.hidden = false;
+    function show() {
+      root.querySelectorAll("#stats-table tbody tr").forEach(function (tr) {
+        tr.hidden = !!select.value && tr.getAttribute("data-column") !== select.value;
+      });
+    }
+    select.addEventListener("change", show);
+    show();
+  }
+
   function poll() {
     fetch(root.getAttribute("data-part"), { headers: { "Accept": "text/html" }, cache: "no-store" })
       .then(function (response) {
@@ -44,11 +59,13 @@
         var newMore = document.getElementById("columns-more");
         if (newMore && keepOpen) newMore.open = true;
         wireSearch();
+        wireStats();
         if (!FINISHED[part.status]) setTimeout(poll, INTERVAL);
       })
       .catch(function () { setTimeout(poll, INTERVAL * 3); });  // a hiccup: try again, more slowly
   }
 
   wireSearch();
+  wireStats();
   if (!FINISHED[root.getAttribute("data-status")]) setTimeout(poll, INTERVAL);
 })();

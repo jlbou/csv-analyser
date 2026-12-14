@@ -7,7 +7,7 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
-from utils.analysis import get_summary, get_column_info
+from utils.analysis import get_summary, get_column_info, guess_focus
 from utils import vl_charts
 from utils.chart_helpers import AGGREGATIONS, MAX_HEATMAP_COLUMNS, NO_VALUE, SEQUENTIAL, TOP_N, color_bins, spearman_with
 from utils.quality import format_number, quality_report
@@ -21,8 +21,6 @@ TYPE_OPTIONS = [t.value for t in ColumnType]
 CHARTABLE = {ColumnType.NUMERIC, ColumnType.CATEGORICAL, ColumnType.DATETIME}
 EXPAND_TYPES_UP_TO = 20  # more columns than this: the type table starts collapsed
 NO_FOCUS = "(none)"
-# Words that usually name the column people want to explain, most telling first.
-FOCUS_NAME_HINTS = ["total", "revenue", "sales", "amount", "price", "cost", "income", "salary"]
 MAP_COLORS = SEQUENTIAL       # one hue, light (low) to dark (high); validated ordinal ramp
 MAP_NO_VALUE = NO_VALUE
 
@@ -397,15 +395,7 @@ def _default_group(df, types, groups):
 
 
 def _guess_focus(numeric):
-    """A column named exactly like a hint ("price") wins; then the first hint found in a name."""
-    for hint in FOCUS_NAME_HINTS:
-        if hint in numeric:
-            return hint
-    for hint in FOCUS_NAME_HINTS:
-        match = next((c for c in numeric if hint in name_tokens(c)), None)
-        if match:
-            return match
-    return NO_FOCUS
+    return guess_focus(numeric) or NO_FOCUS
 
 
 def _heatmap_columns(df, numeric, focus):

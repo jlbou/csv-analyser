@@ -61,6 +61,8 @@ STRINGS = {
         "stats.heading": "Statistics",
         "stats.none": "No numeric columns to describe.",
         "stats.column": "Column",
+        "stats.choose": "Show the statistics of",
+        "stats.all": "All numeric columns",
         "stats.mean": "Mean",
         "stats.std": "Std. dev.",
         "stats.min": "Min",

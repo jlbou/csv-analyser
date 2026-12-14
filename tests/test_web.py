@@ -259,3 +259,21 @@ def test_long_lists_fold_away(client):
 def page_context_of(store, file_id):
     from web.views import progress_context
     return progress_context(store.progress(file_id), translator())
+
+
+def test_statistics_start_on_the_column_people_want_to_explain(client):
+    response = client.post("/beta/sample")
+    wait_done(client, response.headers["location"])
+    html = client.get(response.headers["location"]).text
+    assert '<option value="total_purchase" selected>' in html  # "total" is the strongest hint
+    assert '<option value="">All numeric columns</option>' in html
+    assert 'id="stats-choose" hidden' in html  # shown by analysis.js; without it every row shows
+    assert html.count('<tr data-column=') == 5
+
+
+def test_guess_focus_prefers_exact_names_then_words():
+    from utils.analysis import guess_focus
+    assert guess_focus(["age", "price", "total_purchase"]) == "price"  # an exact name wins
+    assert guess_focus(["age", "unit_price", "total_purchase"]) == "total_purchase"
+    assert guess_focus(["age", "price"]) == "price"
+    assert guess_focus(["age", "rooms"]) is None

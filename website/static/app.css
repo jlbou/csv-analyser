@@ -85,3 +85,8 @@ details.more[open] > summary::before { content: "− "; }
 .col-pending { color: #8FA59A; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .step-now::before { animation: none; border-top-color: #0B6B52; } }
+
+.stats-choose { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 14px; font-size: 15px; font-weight: 600; }
+.stats-choose[hidden], .stats tr[hidden] { display: none; }
+.stats-choose select { min-height: 44px; max-width: 100%; padding: 8px 10px; font: inherit; font-weight: 400;
+                       color: #14201A; background: #FFFFFF; border: 1px solid #C9D6CF; border-radius: 6px; }

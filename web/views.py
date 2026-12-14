@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 import pandas as pd
 
-from utils.analysis import get_summary
+from utils.analysis import get_summary, guess_focus
 from utils.quality import format_number, quality_report
 from web.store import STEPS, Analysis, Progress
 
@@ -66,7 +66,11 @@ def page_context(analysis: Analysis, t) -> dict:
 
 
 def _stats_table(stats: pd.DataFrame | None) -> dict | None:
-    """Columns as rows (easier to read with many columns), statistics across."""
+    """Columns as rows (easier to read with many columns), statistics across.
+
+    The page shows one column at a time, chosen in a list; "selected" is the one it starts
+    on: the column people most likely want to explain (price, total...), else the first.
+    """
     if stats is None:
         return None
     rows = []
@@ -76,7 +80,8 @@ def _stats_table(stats: pd.DataFrame | None) -> dict | None:
             value = stats.at[stat, column] if stat in stats.index else None
             values.append("" if value is None or pd.isna(value) else format_number(float(value)))
         rows.append({"column": column, "values": values})
-    return {"headers": STAT_ROWS, "rows": rows}
+    columns = [str(c) for c in stats.columns]
+    return {"headers": STAT_ROWS, "rows": rows, "selected": guess_focus(columns) or columns[0]}
 
 
 def progress_context(progress: Progress, t) -> dict:

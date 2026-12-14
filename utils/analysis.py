@@ -1,5 +1,25 @@
 from pandas.api.types import is_datetime64_any_dtype, is_numeric_dtype
 
+from utils.types import name_tokens
+
+# Words that usually name the column people want to explain, most telling first.
+FOCUS_NAME_HINTS = ["total", "revenue", "sales", "amount", "price", "cost", "income", "salary"]
+
+
+def guess_focus(numeric: list[str]) -> str | None:
+    """The numeric column people most likely want to explain, from its name; None if no hint fits.
+
+    A column named exactly like a hint ("price") wins; then the first hint found in a name.
+    """
+    for hint in FOCUS_NAME_HINTS:
+        if hint in numeric:
+            return hint
+    for hint in FOCUS_NAME_HINTS:
+        match = next((c for c in numeric if hint in name_tokens(str(c))), None)
+        if match:
+            return match
+    return None
+
 
 def get_summary(df):
     """Function to summarize the dataframe"""

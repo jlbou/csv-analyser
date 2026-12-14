@@ -92,12 +92,19 @@
     <section class="card" aria-labelledby="stats-heading">
       <h2 id="stats-heading">{{ t("stats.heading") }}</h2>
       {% if stats %}
+      {# Without JavaScript every row shows and the list stays hidden: it would do nothing. #}
+      <label class="stats-choose" id="stats-choose" hidden>{{ t("stats.choose") }}
+        <select id="stats-column">
+          {% for row in stats.rows %}<option value="{{ row.column }}"{% if row.column == stats.selected %} selected{% endif %}>{{ row.column }}</option>{% endfor %}
+          {% if stats.rows|length > 1 %}<option value="">{{ t("stats.all") }}</option>{% endif %}
+        </select>
+      </label>
       <div class="table-scroll">
-        <table class="stats">
+        <table class="stats" id="stats-table">
           <thead><tr><th scope="col">{{ t("stats.column") }}</th>{% for h in stats.headers %}<th scope="col">{{ t("stats." ~ h) }}</th>{% endfor %}</tr></thead>
           <tbody>
             {% for row in stats.rows %}
-            <tr><th scope="row">{{ row.column }}</th>{% for v in row["values"] %}<td>{{ v }}</td>{% endfor %}</tr>
+            <tr data-column="{{ row.column }}"><th scope="row">{{ row.column }}</th>{% for v in row["values"] %}<td>{{ v }}</td>{% endfor %}</tr>
             {% endfor %}
           </tbody>
         </table>
