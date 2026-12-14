@@ -1,0 +1,88 @@
+# Phase 2: what the new analyzer must do before it replaces Streamlit
+
+[ADR-0003](adr/0003-replace-streamlit-with-server-rendered-pages.md) rebuilds the analyzer with
+FastAPI + Jinja2 + HTMX. It replaces the Streamlit tool at `/app/` only when every item below works
+(**parity**). New features wait until after the switch. Each item names where the behaviour lives
+today, so it can be checked against the old tool.
+
+The new tool is built at `/beta/` (not indexed, not linked) and switches over in one change.
+
+## Getting a file in
+
+- [ ] Upload a `.csv`, `.tsv`, `.txt` or `.csv.gz` file up to 30 MB; a `.gz` may expand to 50 MB
+      (`.streamlit/config.toml`, `utils/loader.py`).
+- [ ] Separator (`,` `;` tab `|`) and encoding (UTF-8, Windows-1252, Latin-1) detected; the page says
+      which were found ("Detected separator: ',', encoding: utf-8-sig") (`app.py`).
+- [ ] Clear error message for files that can't be read: empty, no header, not text, too large
+      once decompressed (`utils/loader.py` `CSVLoadError`).
+- [ ] The sample file (`data/clients_purchases.csv`) can be opened without uploading anything
+      (today: the "Demonstration" tab).
+- [ ] A file dropped on the home page opens directly (today: `utils/handoff.py` + `?file=`; after the
+      switch the drop zone posts to the new tool and the bridge's handoff goes away).
+
+## Column types
+
+- [ ] Every column shows its detected type and an example value (`render_type_editor`).
+- [ ] Any type can be changed to any value of `ColumnType` (numeric, categorical, datetime,
+      identifier, text), and the whole analysis updates.
+- [ ] Values that can't be converted to the chosen type are left empty and the page says how many,
+      per column (`apply_types` failures, `app.py` warning).
+- [ ] With more than 20 columns the list starts collapsed (`EXPAND_TYPES_UP_TO`); in the new design
+      the side panel shows a first part and a "Show all" control.
+
+## Summary and data quality
+
+- [ ] Rows, columns, duplicated rows and number of columns to review (`render_analysis` metrics).
+- [ ] Data quality: duplicated rows, and per column missing values (%), empty, constant and extreme
+      values; "no issues found" when there are none (`render_quality`, `utils/quality.py`).
+- [ ] Statistics table for numeric columns; a message when there are none (`get_summary`).
+
+## Focus column
+
+- [ ] Offered only with 2 or more numeric columns; guessed from the column names (total, revenue,
+      sales, amount, price, cost, income, salary), with "none" as a choice (`render_focus_picker`).
+- [ ] With a focus: "What moves with <focus>" chart (`vl_charts.target_correlation`).
+- [ ] The focus also drives the map colours, the correlation columns and the compare defaults.
+
+## Charts
+
+- [ ] Column information: pick any column; facts about it plus the chart that fits its type:
+      distribution (numbers), top categories, counts over time (dates), or a message for
+      identifiers and text (`render_column_section`, `get_column_info`).
+      Starts on the first column that has a chart.
+- [ ] Compare: a numeric value grouped by a category or date column, with an aggregation
+      (`AGGREGATIONS`); sensible defaults (`_default_value`, `_default_group`); a message when
+      the data has no such pair (`render_relationships`).
+- [ ] Correlation heatmap with 2+ numeric columns; capped at `MAX_HEATMAP_COLUMNS`, keeping the
+      columns most related to the focus, with a note saying how many are shown (`_heatmap_columns`).
+- [ ] Map when latitude/longitude columns are found (`find_coordinates`): points coloured by the
+      focus in equal-sized groups (`color_bins`), a
+      legend with the real ranges and the count of points without a value (`render_map`).
+- [ ] Charts are the same Vega-Lite specs as today, interactive (tooltips), same palette.
+
+## Report and sharing
+
+- [ ] "Prepare report" then download one self-contained HTML file named `<file>_report.html`, using
+      the current focus, group and aggregation (`render_report_download`, `utils/report.py`).
+- [ ] Share: consent checkbox, then a read-only link on `s.jlbou.dev` for 30 days and a delete link
+      shown once; per-client hourly limit and size limits with clear errors (`render_share`,
+      `utils/shares.py`).
+- [ ] Delete page from the delete link: asks before deleting, then says whether it worked
+      (`render_delete_page`). Existing delete links (`/app/?delete=…`, `/?delete=…`) keep working.
+
+## Around the tool
+
+- [ ] Anonymous usage events, same names and fields: visit, upload, upload_error, report,
+      share_created, share_deleted (`utils/usage.py`), counted once per visitor session.
+- [ ] Privacy link on the page; the privacy page updated for the new retention (an analysis is kept
+      in memory until 30 minutes after the last click, never on disk).
+- [ ] Works at phone width; keyboard usable; no file names or contents in any log.
+- [ ] The Airbnb test file (about 8 MB, 15,000 rows) is not slower on the VPS than with Streamlit
+      (about 13 s to the first full page).
+
+## Changes on purpose (from the design, not parity gaps)
+
+- Columns and their types live in a side panel instead of a table in an expander.
+- Data quality is written as sentences that say what to check and why, above the charts.
+- The focus question is the page heading; download and share are always in the top bar.
+- Reloading the page keeps the analysis (for 30 minutes), which Streamlit can't do today.
