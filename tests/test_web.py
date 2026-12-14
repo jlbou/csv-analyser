@@ -39,8 +39,12 @@ def client(store):
         yield c
 
 
-def wait_done(client, location, timeout=30):
-    """Ask for the page's content as analysis.js does, until the file is processed."""
+def wait_done(client, location, timeout=90):
+    """Ask for the page's content as analysis.js does, until the file is processed.
+
+    The generous timeout is for slow machines: the whole suite takes minutes on some laptops,
+    and a slow run must not look like a bug (a real failure ends with status "error" at once).
+    """
     import time
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
@@ -48,7 +52,8 @@ def wait_done(client, location, timeout=30):
         if part.headers["X-Analysis-Status"] in ("done", "error", "expired"):
             return part
         time.sleep(0.05)
-    raise AssertionError("not processed in time")
+    progress = client.get(location + "/part")
+    raise AssertionError(f"not processed in time: status {progress.headers.get('X-Analysis-Status')}")
 
 
 def create(store, content=CSV, name="prices.csv"):
@@ -524,3 +529,15 @@ def test_uploads_and_visits_are_counted_without_names(full_client):
     upload = next(e for e in events if e["event"] == "upload")
     assert upload["rows"] == 21 and upload["columns"] == 3
     assert "secret-name" not in full_client.usage.read_text()
+
+
+
+def test_a_bug_while_processing_ends_the_wait_with_an_error(client, monkeypatch, caplog):
+    import logging
+    import web.store as module
+    caplog.set_level(logging.ERROR, logger="uvicorn.error")
+    monkeypatch.setattr(module, "infer_column_types", lambda raw: 1 / 0)
+    response = client.post("/beta/analyses", files={"file": ("prices.csv", CSV, "text/csv")})
+    part = wait_done(client, response.headers["location"], timeout=10)
+    assert part.headers["X-Analysis-Status"] == "error" and "went wrong on our side" in part.text
+    assert any("ZeroDivisionError" in (r.exc_text or "") or r.exc_info for r in caplog.records)

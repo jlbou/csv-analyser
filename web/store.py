@@ -31,6 +31,8 @@ from utils.types import ColumnType, apply_types, infer_column_types
 IDLE_TTL = 30 * 60  # seconds after the last click
 _ID = re.compile(r"^[A-Za-z0-9_-]{22}$")  # secrets.token_urlsafe(16)
 STEPS = ("queued", "reading", "types", "converting", "done")
+UNEXPECTED = ("Something went wrong on our side while reading this file. It has been noted; "
+              "please try again, or try another file.")
 
 
 @dataclass
@@ -129,6 +131,12 @@ class AnalysisStore:
             self._set(folder, meta, status="error", error=str(e))
         except FileNotFoundError:
             pass  # purged or deleted while it waited
+        except Exception:
+            # A bug, not a bad file. Without this the page would wait forever: the error
+            # happens in a background thread that nobody watches. The caller logs it.
+            (folder / "upload.bin").unlink(missing_ok=True)
+            self._set(folder, meta, status="error", error=UNEXPECTED)
+            raise
 
     def create(self, raw: pd.DataFrame, name: str, encoding: str, separator: str) -> Analysis:
         """Store an already-read file in one go (tests, and callers that don't need progress)."""

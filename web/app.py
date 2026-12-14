@@ -139,7 +139,12 @@ def create_app(store: AnalysisStore, base: str = BASE, max_reads: int = MAX_CONC
     def run(analysis_id, size):
         try:
             timings = []
-            store.process(analysis_id, timings)
+            try:
+                store.process(analysis_id, timings)
+            except Exception:
+                log.exception("processing an upload failed")  # the traceback; never the file's name
+                log_event("upload_error", session_of(analysis_id), size_bytes=size)
+                return
             log.info("timing process %s", " ".join(f"{name}={sec:.2f}s" for name, sec in timings))
             done = store.progress(analysis_id)
             if done is not None and done.status == "done":
