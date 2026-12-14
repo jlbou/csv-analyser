@@ -15,11 +15,16 @@ sudo docker volume inspect csv-handoff >/dev/null 2>&1 || \
   sudo docker volume create --driver local --opt type=tmpfs --opt device=tmpfs \
     --opt o=size=128m,uid=10001,gid=10001,mode=0700 csv-handoff
 
+# Analyses of the new analyzer, kept between clicks: memory only (tmpfs), 512 MB at most.
+sudo docker volume inspect csv-analyses >/dev/null 2>&1 || \
+  sudo docker volume create --driver local --opt type=tmpfs --opt device=tmpfs \
+    --opt o=size=512m,uid=10001,gid=10001,mode=0700 csv-analyses
+
 # Product site: static files that Caddy serves from /srv/site.
 sudo install -d -o 10001 -g 10001 "$DATA/site"
 sudo docker run --rm -v "$DATA/site:/out" "$IMAGE" python -m website.build --out /out
 
-sudo docker rm -f csv-analyser csv-bridge 2>/dev/null || true
+sudo docker rm -f csv-analyser csv-bridge csv-web 2>/dev/null || true
 
 # The analyzer (Streamlit) at /app.
 sudo docker run -d --name csv-analyser --restart unless-stopped \
@@ -35,6 +40,13 @@ sudo docker run -d --name csv-bridge --restart unless-stopped \
   --tmpfs /tmp:size=64m,mode=1777 \
   -e HANDOFF_DIR=/handoff -v csv-handoff:/handoff \
   "$IMAGE" uvicorn --factory bridge:make_app --host 0.0.0.0 --port 8081 --no-access-log
+
+# The new analyzer at /beta/ (web/), until it replaces the one at /app.
+sudo docker run -d --name csv-web --restart unless-stopped \
+  -p 127.0.0.1:8082:8082 --memory 1000m --memory-swap 1500m \
+  --tmpfs /tmp:size=64m,mode=1777 \
+  -e ANALYSES_DIR=/analyses -v csv-analyses:/analyses \
+  "$IMAGE" uvicorn --factory web.app:make_app --host 0.0.0.0 --port 8082 --no-access-log
 
 sudo docker exec caddy caddy validate --config /etc/caddy/Caddyfile
 sudo docker exec caddy caddy reload --config /etc/caddy/Caddyfile

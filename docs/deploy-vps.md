@@ -10,6 +10,7 @@ browser ──https──▶ Caddy (:443, certificates from Let's Encrypt)
                      │    ├─ /         product site (static files built from website/)
                      │    ├─ /upload   upload bridge container (127.0.0.1:8081) ─┐ tmpfs volume
                      │    ├─ /app/     analyzer container (127.0.0.1:8080) ◀─────┘ csv-handoff
+                     │    ├─ /beta/    new analyzer while it is built (127.0.0.1:8082, web/) ── tmpfs csv-analyses
                      │    └─ /privacy  static page
                      ├─ s.jlbou.dev   ──▶ shared reports (files the app wrote, served as-is)
                      └─ jlbou.dev     ──▶ 302 to csv.jlbou.dev
@@ -129,7 +130,8 @@ cd /opt/csv-analyser && git pull && sh deploy/update.sh
   `curl -sI https://jlbou.dev` answers `302`.
 - Upload bridge: `curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' -F file=@/opt/csv-analyser/data/clients_purchases.csv https://csv.jlbou.dev/upload`
   answers `303 https://csv.jlbou.dev/app/?file=…`.
-- `sudo docker ps` shows `csv-analyser`, `csv-bridge` and `caddy` as `Up`.
+- `sudo docker ps` shows `csv-analyser`, `csv-bridge`, `csv-web` and `caddy` as `Up`;
+  `curl -s https://csv.jlbou.dev/beta/healthz` answers `{"ok":true}`.
 - `curl -sI https://s.jlbou.dev/doesnotexist` answers `404` with the expired page.
 - Logs: `sudo docker logs --tail 50 csv-analyser`, `sudo docker logs --tail 50 csv-bridge`, `sudo docker logs --tail 50 caddy`.
 - Memory while analysing a big file: `sudo docker stats --no-stream; free -h`.

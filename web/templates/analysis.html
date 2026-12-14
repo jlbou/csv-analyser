@@ -1,0 +1,71 @@
+{% extends "base_app.html" %}
+{% block title %}{{ analysis.name }} · {{ t("app.title") }}{% endblock %}
+{% block crumbs %}
+<span class="crumb-sep" aria-hidden="true">/</span>
+<span class="crumb-file">{{ analysis.name }}</span>
+<span class="crumb-meta">{{ t("analysis.rows_columns", rows=rows, columns=columns_count) }}</span>
+{% endblock %}
+{% block actions %}
+<a class="btn btn-light" href="{{ base }}/">{{ t("analysis.new_file") }}</a>
+{% endblock %}
+{% block main %}
+<div class="workspace">
+  <aside class="sidebar" aria-labelledby="columns-heading">
+    <h2 id="columns-heading">{{ t("columns.heading") }}</h2>
+    <p class="hint">{{ t("columns.hint") }}</p>
+    <ul class="column-list">
+      {% for c in columns %}
+      <li><span class="col-name">{{ c.name }}</span><span class="col-type col-{{ c.type }}">{{ c.type_label }}</span></li>
+      {% endfor %}
+    </ul>
+  </aside>
+
+  <div class="content">
+    <p class="detected">{{ t("analysis.detected", separator=separator, encoding=analysis.encoding) }}</p>
+
+    {% for message in failed %}
+    <p class="notice">{{ message }}</p>
+    {% endfor %}
+
+    <section class="metrics" aria-label="Summary">
+      {% for label, value in metrics %}
+      <div class="metric"><span class="metric-value">{{ value }}</span><span class="metric-label">{{ label }}</span></div>
+      {% endfor %}
+    </section>
+
+    {% if issues %}
+    <section class="issues" aria-labelledby="issues-heading">
+      <h2 id="issues-heading">{% if issues|length == 1 %}{{ t("quality.heading_one") }}{% else %}{{ t("quality.heading", count=issues|length) }}{% endif %}</h2>
+      <ul>
+        {% for issue in issues %}
+        <li>{% if issue.column %}<b>{{ issue.column }}</b>: {% endif %}{{ issue.text }}</li>
+        {% endfor %}
+      </ul>
+    </section>
+    {% else %}
+    <section class="issues issues-ok" aria-labelledby="issues-heading">
+      <h2 id="issues-heading">{{ t("quality.heading_none") }}</h2>
+      <p>{{ t("quality.none") }}</p>
+    </section>
+    {% endif %}
+
+    <section class="card" aria-labelledby="stats-heading">
+      <h2 id="stats-heading">{{ t("stats.heading") }}</h2>
+      {% if stats %}
+      <div class="table-scroll">
+        <table class="stats">
+          <thead><tr><th scope="col">{{ t("stats.column") }}</th>{% for h in stats.headers %}<th scope="col">{{ t("stats." ~ h) }}</th>{% endfor %}</tr></thead>
+          <tbody>
+            {% for row in stats.rows %}
+            <tr><th scope="row">{{ row.column }}</th>{% for v in row["values"] %}<td>{{ v }}</td>{% endfor %}</tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <p>{{ t("stats.none") }}</p>
+      {% endif %}
+    </section>
+  </div>
+</div>
+{% endblock %}

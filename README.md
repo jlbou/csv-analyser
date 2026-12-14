@@ -35,6 +35,7 @@ CSV Analyzer/
 ├── ui.py                     # Shared rendering logic for both tabs
 ├── bridge.py                 # Upload bridge: the home page's drop zone hands files to the app (FastAPI)
 ├── website/                  # Product site at csv.jlbou.dev: templates, styles, build script
+├── web/                      # New analyzer (FastAPI + Jinja2), built at /beta/ until it replaces Streamlit
 ├── utils/
 │   ├── loader.py             # CSV loading: separator/encoding detection, clear errors
 │   ├── types.py              # Column type inference and conversion

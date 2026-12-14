@@ -16,6 +16,7 @@ RUN pip install -r requirements.txt
 COPY app.py ui.py bridge.py ./
 COPY utils ./utils
 COPY website ./website
+COPY web ./web
 COPY data ./data
 COPY .streamlit ./.streamlit
 

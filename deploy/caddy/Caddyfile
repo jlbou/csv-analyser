@@ -31,6 +31,18 @@ csv.jlbou.dev {
 		reverse_proxy 127.0.0.1:8080
 	}
 
+	# The new analyzer while it is built (ADR-0003 phase 2, web/): not indexed, not linked.
+	redir /beta /beta/ 308
+	handle /beta/* {
+		header {
+			X-Robots-Tag "noindex, nofollow"
+			X-Content-Type-Options "nosniff"
+			Referrer-Policy "same-origin"
+			Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+		}
+		reverse_proxy 127.0.0.1:8082
+	}
+
 	# Upload bridge: the home page's drop zone posts here (bridge.py).
 	handle /upload {
 		reverse_proxy 127.0.0.1:8081
