@@ -541,3 +541,21 @@ def test_a_bug_while_processing_ends_the_wait_with_an_error(client, monkeypatch,
     part = wait_done(client, response.headers["location"], timeout=10)
     assert part.headers["X-Analysis-Status"] == "error" and "went wrong on our side" in part.text
     assert any("ZeroDivisionError" in (r.exc_text or "") or r.exc_info for r in caplog.records)
+
+
+def test_a_moment_of_access_denied_is_retried(store, monkeypatch):
+    """Windows refuses to replace a file another thread is reading; it must not fail the analysis."""
+    import pathlib
+    real = pathlib.Path.replace
+    refusals = {"left": 3}
+
+    def flaky(self, target):
+        if str(target).endswith("meta.json") and refusals["left"]:
+            refusals["left"] -= 1
+            raise PermissionError(5, "Access denied")
+        return real(self, target)
+
+    monkeypatch.setattr(pathlib.Path, "replace", flaky)
+    file_id = store.add_upload(CSV, "prices.csv")
+    store.process(file_id)
+    assert store.progress(file_id).status == "done" and refusals["left"] == 0

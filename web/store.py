@@ -254,12 +254,12 @@ class AnalysisStore:
         if idle > self.ttl:
             shutil.rmtree(folder, ignore_errors=True)
             return None
-        meta.touch()
+        _retry(meta.touch)
         return folder
 
     @staticmethod
     def _read_meta(folder: Path) -> dict:
-        return json.loads((folder / "meta.json").read_text(encoding="utf-8"))
+        return _retry(lambda: json.loads((folder / "meta.json").read_text(encoding="utf-8")))
 
     def _set(self, folder: Path, meta: dict, **changes) -> None:
         meta.update(changes)
@@ -269,4 +269,17 @@ class AnalysisStore:
     def _write_meta(folder: Path, meta: dict) -> None:
         partial = folder / "meta.json.part"
         partial.write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
-        partial.replace(folder / "meta.json")
+        _retry(lambda: partial.replace(folder / "meta.json"))
+
+
+def _retry(action, attempts: int = 20, wait: float = 0.025):
+    """On Windows a file can't be replaced while another thread has it open (the page asking
+    for progress reads meta.json every second): "Access denied" for a moment. Linux, where
+    the server runs, never does this; trying again for up to half a second covers Windows."""
+    for attempt in range(attempts):
+        try:
+            return action()
+        except PermissionError:
+            if attempt == attempts - 1:
+                raise
+            time.sleep(wait)
