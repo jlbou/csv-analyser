@@ -12,16 +12,17 @@ The analysis code (loading, type inference, quality checks, Vega-Lite charts, HT
 - **Search and AI discovery (SEO/GEO).** The goal is that people looking for a CSV analysis tool find this one, through search engines and through AI assistants that cite web pages. A Streamlit page is built in the browser: crawlers receive an almost empty page that asks for JavaScript, with no real title, description, structured data or text to quote.
 - **Look and structure.** In order of importance: it looks like a generic template, everything sits in one column with tabs, there is no landing page, every click reruns and flickers, and the widgets can't be styled.
 
-Not a reason: the slowness felt after uploading is pandas on a slow VPS CPU (ADR-0002) and no UI stack changes it. Constraints: one VPS with 2 GB RAM and no extra budget; the code is written by an AI assistant and reviewed and deployed by one person; the Streamlit Community Cloud copy is linked from a CV already sent and must keep working until that application process ends; there are no real users yet.
+Not a reason: the slowness felt after uploading is pandas on a slow VPS CPU (ADR-0002) and no UI stack changes it. Constraints: one VPS with 2 GB RAM and no extra budget; the code is written by an AI assistant and reviewed and deployed by one person; there are no real users yet. The Streamlit Community Cloud copy is not linked from anywhere that needs it, so it can be retired.
 
 ## Decision
 
 We move to pages rendered on the server, in two phases, both with Jinja2 templates so the design is written once:
 
-1. **Product site, first.** A static, crawlable site at `csv.jlbou.dev` (landing page, guides, FAQ, an example report) with titles, descriptions, Open Graph, JSON-LD, sitemap, robots.txt and llms.txt, served by Caddy. The Streamlit tool moves to `csv.jlbou.dev/app` unchanged.
+1. **Product site, first.** A static, crawlable site at `csv.jlbou.dev` (landing page, guides, FAQ, an example report) with titles, descriptions, Open Graph, JSON-LD, sitemap, robots.txt and llms.txt, served by Caddy. The Streamlit tool moves to `csv.jlbou.dev/app`.
+   The landing page has a working drop zone from day one, through a small **upload bridge**: a FastAPI service receives the file, keeps it in memory (a `tmpfs` mount, never on disk) under a random id, and redirects to `/app?file=<id>`. Streamlit reads the file, deletes it at once and analyses it as if it had been uploaded there. Files nobody collects are deleted after 5 minutes. The bridge enforces the same 30 MB limit and a per-IP rate limit. This FastAPI service is where phase 2 grows.
 2. **The tool, second.** The interactive page is rebuilt as server-rendered HTML: FastAPI + Jinja2 + HTMX for partial updates + vega-embed for the existing Vega-Lite specs, reusing the analysis modules as they are. It replaces Streamlit at `/app` once it does everything the current tool does.
 
-The visual design comes first, from mockups of two or three directions, and applies to both phases. English first; Spanish later, with `hreflang`. The Community Cloud copy is frozen (no new features) and retired when the CV no longer needs it.
+The visual design comes first, from mockups of two or three directions, and applies to both phases. English first; Spanish later, with `hreflang`. The Community Cloud copy is retired. The product name shown to users is "CSV Analyzer" everywhere; technical names that still say "analyser" (repository, container, services) are renamed when convenient.
 
 ## Alternatives Considered
 
@@ -43,14 +44,17 @@ The visual design comes first, from mockups of two or three directions, and appl
 ### Positive
 - Crawlable pages with full control of titles, text, structured data and design.
 - One template system and one language (Python) for site, tool and reports.
-- Phase 1 is useful on its own, even if phase 2 is delayed.
+- Phase 1 is useful on its own, even if phase 2 is delayed, and its drop zone works from the start.
+- FastAPI is running in production from phase 1, so phase 2 starts from a deployed service.
 
 ### Negative
 - Phase 2 is a rewrite of the interactive page, and Streamlit's per-session state (the uploaded data, the edited types) has to be handled by hand.
-- Two copies of the tool exist for a while (the new one and the frozen Community Cloud one).
+- During phase 1, visitors go from the new landing page to the old Streamlit interface: the change of design is visible until phase 2.
+- One more service to run, and the privacy text must say that a file dropped on the landing page is held in memory until the analyzer opens it, for 5 minutes at most.
 
 ### Risks
 - **Memory on a 2 GB server.** Mitigation: keep each analysis on disk (Parquet) instead of in memory, limit analyses running at once, delete them after a short time.
 - **Slow pandas work blocking the server.** Mitigation: run it in a worker thread or process, never in the request handler itself.
 - **Scope creep.** Mitigation: phase 2 v1 = the same features as today; new features only after the switch.
+- **The bridge used as free file storage or flooded.** Mitigation: size limit, `tmpfs` with a fixed size, per-IP rate limit, one-time read, 5-minute expiry.
 - **Breaking the public tool.** Mitigation: the new tool runs at a separate path until it matches the old one; then `/app` switches in one change that is easy to revert.
