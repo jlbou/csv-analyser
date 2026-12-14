@@ -158,6 +158,20 @@ Two sources, both without cookies:
 
   Neither source can tell whether someone comes back on another day: that needs accounts.
 
+- **Visits as plain text** (`deploy/visits.py`, standard library only): per day, visitors, pages,
+  uploads, errors and bots, then the most visited pages and the sites people come from:
+
+  ```bash
+  sudo python3 /opt/csv-analyser/deploy/visits.py --days 7
+  ```
+
+Shortcuts on the server, added once to `~/.bashrc`:
+
+```bash
+stats()  { sudo docker exec csv-web python -m utils.usage "$@"; }
+visits() { sudo python3 /opt/csv-analyser/deploy/visits.py "$@"; }
+```
+
 ## Performance
 
 One core of this VPS is about 6 times slower than a recent laptop. The 43 MB, 90-column Airbnb
