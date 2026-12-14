@@ -44,7 +44,6 @@ STRINGS = {
         "quality.none": "No missing values, empty or constant columns, extreme values or duplicated rows.",
         "quality.heading": "{count} things to check before you trust the numbers",
         "quality.heading_one": "1 thing to check before you trust the numbers",
-        "quality.duplicates": "{count} duplicated rows.",
         "columns.type_of": "Type of {name}",
         "columns.apply": "Apply the types",
         "columns.changed": "{name} is now read as a {type}.",

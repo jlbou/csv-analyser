@@ -8,7 +8,7 @@ from dataclasses import dataclass
 import pandas as pd
 
 from utils.analysis import get_summary, guess_focus
-from utils.quality import format_number, quality_report
+from utils.quality import format_number, issue_sentences, quality_report
 from utils.types import ColumnType
 from utils.chart_helpers import DEFAULT_PALETTE, NEUTRAL, PALETTES, using_palette
 from web import charts
@@ -71,10 +71,7 @@ def _page_context(analysis: Analysis, t, changed: dict | None, view: charts.View
     quality = quality_report(df, analysis.types)
     duplicates = summary["Number of duplicated"]
 
-    issues = []
-    if duplicates:
-        issues.append(Issue(None, t("quality.duplicates", count=f"{duplicates:,}")))
-    issues += [Issue(row.column, row.issues) for row in quality.itertuples()]
+    issues = [Issue(column, text) for column, text in issue_sentences(quality, duplicates)]
 
     # A column just changed is explained by the change message, not repeated here.
     just_changed = changed["column"] if changed else None

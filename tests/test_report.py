@@ -30,7 +30,7 @@ def test_report_is_a_complete_self_contained_page(data):
     html = build_report(df, types, ReportOptions(file_name="weather.csv", focus="temperature",
                                                  group="station", coordinates=("lat", "lon")))
     assert html.startswith("<!DOCTYPE html>")
-    for section in ["Data quality", "Columns", "Statistics", "Locations", "Correlation", "Columns one by one"]:
+    for section in ["Data quality", "Columns", "Statistics", "Map", "Correlation", "Columns one by one"]:
         assert section in html
     assert html.count("class='vl'") >= 5          # interactive chart placeholders
     assert "vegaEmbed" in html and "Leaflet 1.9.4" in html
@@ -183,3 +183,22 @@ def test_share_header_adds_banner_and_privacy_tags():
     assert "Analyze your own CSV" in shared
     assert "?a=1&amp;b=2" in shared  # the app address is escaped like any other text
     assert shared.index("class='shared'") < shared.index("<main>")
+
+
+def test_report_looks_like_the_analyzer(data):
+    df, types = data
+    html = build_report(df, types, ReportOptions(file_name="weather.csv", focus="temperature"))
+    assert "@font-face{font-family:'Schibsted Grotesk'" in html and "data:font/woff2;base64," in html
+    assert "class='checks" in html and "class='card'" in html and "class=\"bar\"" in html
+    assert "What explains temperature" in html
+
+
+def test_empty_columns_are_said_once():
+    import numpy as np
+    from utils.quality import issue_sentences, quality_report
+    df = pd.DataFrame({"a": [1.0, 2.0, 3.0], **{f"e{i}": [np.nan] * 3 for i in range(10)}})
+    types = {c: ColumnType.NUMERIC for c in df.columns}
+    sentences = issue_sentences(quality_report(df, types), duplicates=2)
+    assert sentences[0] == (None, "2 duplicated rows.")
+    assert sentences[1][0] is None and sentences[1][1].startswith("10 empty columns, with no value at all: e0, e1")
+    assert sentences[1][1].endswith("and 2 more.") and len(sentences) == 2

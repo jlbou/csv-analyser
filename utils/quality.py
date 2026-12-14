@@ -43,7 +43,7 @@ def quality_report(df: pd.DataFrame, types: dict[str, ColumnType]) -> pd.DataFra
                          "missing": round(missing * 100, 1), "issues": "; ".join(issues)})
 
     report = pd.DataFrame(rows, columns=["column", "type", "missing", "issues"])
-    return report.sort_values("missing", ascending=False, ignore_index=True)
+    return report.sort_values("missing", ascending=False, ignore_index=True, kind="stable")  # ties keep file order
 
 
 def extreme_values(series: pd.Series) -> list[str]:
@@ -69,3 +69,28 @@ def extreme_values(series: pd.Series) -> list[str]:
 def format_number(value: float) -> str:
     """11245.03 -> '11,245'; 8.88 -> '8.88' (no scientific notation)."""
     return f"{value:,.0f}" if abs(value) >= 100 else f"{value:,.3g}"
+
+
+MAX_NAMES_IN_SENTENCE = 8
+
+
+def issue_sentences(quality: pd.DataFrame, duplicates: int) -> list[tuple[str | None, str]]:
+    """What to check, as (column or None, text), for people rather than as a table.
+
+    Empty columns are said once, together ("12 empty columns: a, b, c, …"): exports often
+    carry dozens of them and one line each buried the problems that matter. Duplicated
+    rows come first, then empty columns, then the rest, most missing first.
+    """
+    sentences: list[tuple[str | None, str]] = []
+    if duplicates:
+        sentences.append((None, f"{duplicates:,} duplicated rows."))
+    empty = [row.column for row in quality.itertuples() if row.issues == "empty"]
+    if len(empty) == 1:
+        sentences.append((empty[0], "empty"))
+    elif empty:
+        names = ", ".join(str(c) for c in empty[:MAX_NAMES_IN_SENTENCE])
+        more = len(empty) - MAX_NAMES_IN_SENTENCE
+        tail = f" and {more} more" if more > 0 else ""
+        sentences.append((None, f"{len(empty)} empty columns, with no value at all: {names}{tail}."))
+    sentences += [(row.column, row.issues) for row in quality.itertuples() if row.issues != "empty"]
+    return sentences

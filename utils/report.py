@@ -24,7 +24,7 @@ import pandas as pd
 from utils import chart_helpers as charts
 from utils import vl_charts
 from utils.analysis import get_summary
-from utils.quality import format_number, quality_report
+from utils.quality import format_number, issue_sentences, quality_report
 from utils.types import ColumnType
 
 MAX_COLUMN_CHARTS = 12
@@ -83,16 +83,23 @@ def _build_report(df: pd.DataFrame, types: dict[str, ColumnType], options: Repor
         _correlation_section(df, types, options),
         _column_charts_section(df, types, options.focus),
     ]
-    body = "\n".join(s for s in sections if s)
+    body = "\n".join(s for s in sections[1:] if s)
     title = _e(f"CSV Analyzer report: {options.file_name}")
+    rows, columns = summary["Number of rows"], summary["Number of columns"]
     return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{title}</title>
-<style>{_CSS}</style></head>
-<body><main>
+<style>{_font_face()}{_CSS}</style></head>
+<body>
+<header class="bar"><div class="bar-row">
+  <span class="brand">{_MARK}CSV Analyzer</span><span class="sep">/</span>
+  <span class="file">{_e(options.file_name)}</span><span class="meta">{rows:,} rows, {columns:,} columns</span>
+</div></header>
+<main>
+{sections[0]}
 {body}
-<footer>Generated with CSV Analyzer on {datetime.now():%Y-%m-%d %H:%M}.
+<footer>Generated with CSV Analyzer on {datetime.now():%d %B %Y, %H:%M}.
 Values are computed automatically; check them before taking decisions.</footer>
 </main>{_chart_scripts() if "class='vl'" in body else ""}</body></html>"""
 
@@ -100,25 +107,30 @@ Values are computed automatically; check them before taking decisions.</footer>
 # ---------------------------------------------------------------- sections
 
 def _header(df, summary, quality, options):
-    cards = "".join(
-        f"<div class='card'><div class='label'>{label}</div><div class='value'>{value}</div></div>"
+    metrics = "".join(
+        f"<div class='metric'><span class='value'>{value}</span><span class='label'>{label}</span></div>"
         for label, value in [
             ("Rows", f"{summary['Number of rows']:,}"),
-            ("Columns", summary["Number of columns"]),
-            ("Duplicated rows", summary["Number of duplicated"]),
-            ("Columns to review", len(quality)),
+            ("Columns", f"{summary['Number of columns']:,}"),
+            ("Duplicated rows", f"{summary['Number of duplicated']:,}"),
+            ("Columns to review", f"{len(quality):,}"),
         ]
     )
-    focus = f"<p>Focus column: <b>{_e(options.focus)}</b></p>" if options.focus else ""
-    return f"<h1>{_e(options.file_name)}</h1>{focus}<div class='cards'>{cards}</div>"
+    focus = (f"<p class='lead'>What this report explains: <b>{_e(options.focus)}</b></p>"
+             if options.focus else "")
+    return f"<h1>{_e(options.file_name)}</h1>{focus}<div class='metrics'>{metrics}</div>"
 
 
 def _quality_section(quality, duplicates):
-    if quality.empty and not duplicates:
-        return "<h2>Data quality</h2><p class='ok'>No issues found.</p>"
-    dup = f"<p class='warn'>{duplicates} duplicated row(s).</p>" if duplicates else ""
-    table = _table(quality.rename(columns={"missing": "missing (%)"})) if not quality.empty else ""
-    return f"<h2>Data quality</h2>{dup}{_fold(table, len(quality))}"
+    sentences = issue_sentences(quality, duplicates)
+    if not sentences:
+        return ("<section class='checks ok'><h2>Data quality</h2>"
+                "<p>No missing values, empty or constant columns, extreme values or duplicated rows.</p></section>")
+    heading = "1 thing to check" if len(sentences) == 1 else f"{len(sentences)} things to check"
+    items = "".join(f"<li>{f'<b>{_e(column)}</b>: ' if column else ''}{_e(text)}</li>"
+                    for column, text in sentences)
+    return (f"<section class='checks'><h2>Data quality</h2><p class='checks-lead'>{heading} "
+            f"before you trust the numbers</p><ul>{items}</ul></section>")
 
 
 def _types_section(df, types):
@@ -129,21 +141,22 @@ def _types_section(df, types):
         "missing (%)": [round(df[c].isna().mean() * 100, 1) for c in df.columns],
         "distinct values": [int(df[c].nunique()) for c in df.columns],
     })
-    return f"<h2>Columns</h2>{_fold(_table(rows), len(rows))}"
+    return _card("Columns", _fold(_table(rows), len(rows)))
 
 
 def _statistics_section(statistics):
     if statistics is None:
         return ""
     # One row per column: a wide table with dozens of columns doesn't fit a page.
-    return _section("Statistics (numeric columns)", _fold(_table(statistics.T.round(2), index=True), len(statistics.columns)))
+    return _card("Statistics", _fold(_table(statistics.T.round(2), index=True), len(statistics.columns)),
+                 hint="Numeric columns, one per row.")
 
 
 def _focus_section(df, types, options):
     focus = options.focus
     if not focus or focus not in df.columns:
         return ""
-    parts = [f"<h2>Focus: {_e(focus)}</h2>"]
+    parts = []
     if df.select_dtypes(include="number").shape[1] >= 2:
         parts.append(_vl(vl_charts.target_correlation(df, focus)))
     group = options.group
@@ -152,14 +165,14 @@ def _focus_section(df, types, options):
             parts.append(_vl(vl_charts.numeric_over_time(df, focus, group, options.agg)))
         elif types[group] is ColumnType.CATEGORICAL:
             parts.append(_vl(vl_charts.numeric_by_category(df, focus, group, options.agg)))
-    return "".join(parts)
+    return _card(f"What explains {_e(focus)}", "".join(parts)) if parts else ""
 
 
 def _locations_section(df, options):
     if not options.coordinates:
         return ""
     lat, lon = options.coordinates
-    return f"<h2>Locations</h2>{interactive_map(df, lat, lon, options.focus)}"
+    return _card("Map", interactive_map(df, lat, lon, options.focus))
 
 
 def map_data(df, lat, lon, focus=None) -> dict:
@@ -203,7 +216,7 @@ def interactive_map(df, lat, lon, focus=None) -> str:
                                 "attribution": TILES_ATTRIBUTION})
     legend_html = _map_legend(focus, found["legend"], found["missing"])
     return f"""{note}<style>{(_VENDOR / "leaflet.css").read_text()}</style>
-<div id="report-map" style="height:520px;border-radius:8px;background:#f2f2f2"></div>{legend_html}
+<div id="report-map" class="map"></div>{legend_html}
 <script>{(_VENDOR / "leaflet.js").read_text()}</script>
 <script>(function () {{
   var cfg = {payload};
@@ -229,11 +242,12 @@ def _map_legend(focus, legend, missing):
     if not legend:
         return ""
     def item(color, label):
-        return (f"<span class='key'><span class='dot' style='background:{color}'></span>{_e(label)}</span>")
+        return (f"<span class='key'><svg width='12' height='12' aria-hidden='true'><circle cx='6' cy='6' r='6' "
+                f"fill='{color}'/></svg>{_e(label)}</span>")
     items = [item(c, f"{format_number(lo)} – {format_number(hi)}") for c, lo, hi in legend]
     if missing:
         items.append(item(charts.NO_VALUE, f"no value ({missing:,})"))
-    return (f"<p class='legend'><b>{_e(focus)}</b> · light: lowest 20%, dark: highest 20%"
+    return (f"<p class='legend'><b>{_e(focus)}</b>: light is the lowest 20%, dark the highest 20%."
             f"<br>{''.join(items)}</p>")
 
 
@@ -250,7 +264,7 @@ def _correlation_section(df, types, options):
     if len(numeric) > charts.MAX_HEATMAP_COLUMNS and options.focus in numeric:
         ranked = charts.spearman_with(df[numeric], options.focus).abs().sort_values(ascending=False)
         numeric = [options.focus, *ranked.index[: charts.MAX_HEATMAP_COLUMNS - 1]]
-    return f"<h2>Correlation</h2>{_vl(vl_charts.correlation(df[numeric]))}"
+    return _card("Correlation", f"<div class='scroll'>{_vl(vl_charts.correlation(df[numeric]))}</div>")
 
 
 def _column_charts_section(df, types, focus=None):
@@ -269,7 +283,7 @@ def _column_charts_section(df, types, focus=None):
     what = f"most related to {_e(focus)} first" if focus else "in file order"
     note = (f"<p class='note'>{len(shown)} of {len(chartable)} columns with a readable chart, {what}.</p>"
             if len(chartable) > len(shown) else "")
-    return f"<h2>Columns one by one</h2>{note}{''.join(images)}"
+    return _card("Columns one by one", note + "".join(f"<div class='scroll'>{i}</div>" for i in images))
 
 
 def _chart_worthy_columns(df, types, focus):
@@ -356,8 +370,25 @@ def _fold(content: str, rows: int) -> str:
     return f"<details><summary>Show {rows} rows</summary>{content}</details>"
 
 
-def _section(title: str, content: str) -> str:
-    return f"<h2>{title}</h2>{content}"
+def _card(title: str, content: str, hint: str | None = None) -> str:
+    """One section of the report, as a card like the analyzer's. title must already be escaped."""
+    hint_html = f"<p class='hint'>{hint}</p>" if hint else ""
+    return f"<section class='card'><h2>{title}</h2>{hint_html}{content}</section>"
+
+
+_MARK = ("<svg width='22' height='22' viewBox='0 0 26 26' aria-hidden='true'><rect x='1' y='1' width='24' "
+         "height='24' rx='4' fill='none' stroke='#14201A' stroke-width='2'/><path d='M1 9h24M9 1v24' "
+         "stroke='#14201A' stroke-width='2'/><rect x='10' y='10' width='14' height='14' fill='#0B6B52'/></svg>")
+_FONT = Path(__file__).resolve().parents[1] / "website" / "static" / "fonts" / "schibsted-grotesk-latin-wght-normal.woff2"
+
+
+def _font_face() -> str:
+    """The site's font, inside the file: the report opens offline and looks like the analyzer."""
+    if not _FONT.exists():
+        return ""
+    data = base64.b64encode(_FONT.read_bytes()).decode("ascii")
+    return ("@font-face{font-family:'Schibsted Grotesk';font-weight:400 900;font-display:swap;"
+            f"src:url(data:font/woff2;base64,{data}) format('woff2')}}")
 
 
 def _e(text) -> str:
@@ -382,25 +413,38 @@ def add_share_header(report_html: str, expires_at: datetime, app_url: str) -> st
 
 
 _CSS = """
-body{font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#222;background:#fafafa;margin:0}
-main{max-width:960px;margin:0 auto;padding:32px 24px;background:#fff}
-h1{margin:0 0 8px;font-size:1.8rem;word-break:break-all}
-h2{margin-top:40px;border-bottom:2px solid #eee;padding-bottom:6px;font-size:1.3rem}
-.cards{display:flex;gap:12px;flex-wrap:wrap;margin:16px 0}
-.card{flex:1;min-width:140px;border:1px solid #e5e5e5;border-radius:8px;padding:12px 16px}
-.card .label{font-size:.8rem;color:#666}.card .value{font-size:1.6rem;font-weight:600}
-table.table{border-collapse:collapse;width:100%;font-size:.85rem;margin:8px 0}
-table.table th,table.table td{border-bottom:1px solid #eee;padding:6px 8px;text-align:left}
-table.table th{background:#f5f5f5}
-img{max-width:100%;display:block;margin:16px auto}
-.vl{width:100%;margin:24px 0}
-details summary{cursor:pointer;color:#1f6feb;margin:8px 0}
-.legend{font-size:.85rem;color:#666;margin:8px 0}.legend b{color:#191919}
-.key{display:inline-flex;align-items:center;margin-right:16px}
-.dot{width:10px;height:10px;border-radius:50%;display:inline-block;margin-right:6px}
-.ok{color:#1b7f3b}.warn{color:#b26a00}.note{color:#666;font-size:.85rem}
-footer{margin-top:48px;color:#888;font-size:.8rem;border-top:1px solid #eee;padding-top:12px}
+*{box-sizing:border-box}
+body{margin:0;background:#F1F4F1;color:#14201A;font:16px/1.55 'Schibsted Grotesk',system-ui,-apple-system,'Segoe UI',sans-serif}
+.bar{background:#fff;border-bottom:1px solid #C9D6CF}
+.bar-row{max-width:1100px;margin:0 auto;padding:12px 24px;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}
+.brand{display:inline-flex;align-items:center;gap:8px;font-weight:800;font-size:17px}
+.sep{color:#55645C}.file{font-weight:600;overflow-wrap:anywhere}.meta{font-size:14px;color:#55645C}
+main{max-width:1100px;margin:0 auto;padding:28px 24px 40px;display:flex;flex-direction:column;gap:20px}
+h1{margin:0;font-size:34px;line-height:1.1;letter-spacing:-.02em;font-weight:800;overflow-wrap:anywhere}
+.lead{margin:-8px 0 0;color:#3D4C44}
+h2{margin:0 0 12px;font-size:19px;font-weight:700}
+.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}
+.metric{background:#fff;border:1px solid #C9D6CF;border-radius:10px;padding:14px 16px;display:flex;flex-direction:column}
+.metric .value{font-size:26px;font-weight:800}.metric .label{font-size:14px;color:#55645C}
+.checks{background:#FCEBD8;color:#4A2808;border-radius:10px;padding:18px 22px}
+.checks h2{color:#5E330A;margin-bottom:4px}.checks-lead{margin:0 0 8px;font-weight:600}
+.checks ul{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:4px;font-size:15px}
+.checks.ok{background:#E6F2EC;color:#14201A}.checks.ok h2{color:#084D3B}.checks.ok p{margin:0}
+.card{background:#fff;border:1px solid #C9D6CF;border-radius:10px;padding:22px}
+.hint,.note{margin:-6px 0 12px;font-size:14px;color:#55645C}
+.scroll{overflow-x:auto}
+table.table{border-collapse:collapse;width:100%;font-size:14px}
+table.table th,table.table td{border-top:1px solid #E6ECE8;padding:7px 10px;text-align:left;white-space:nowrap}
+table.table thead th{border-top:0;color:#55645C;font-weight:600}
+.vl{width:100%;margin:8px 0 20px}.vl:last-child{margin-bottom:0}
+details summary{cursor:pointer;color:#0B6B52;font-weight:600;padding:6px 0}
+.map{height:500px;border-radius:8px;background:#EEF1EF}
+.legend{font-size:14px;color:#3D4C44;margin:12px 0 0}.legend b{color:#14201A}
+.key{display:inline-flex;align-items:center;gap:6px;margin:6px 16px 0 0}
+footer{color:#55645C;font-size:13px;border-top:1px solid #C9D6CF;padding-top:14px}
+#vg-tooltip-element{font-family:'Schibsted Grotesk',system-ui,sans-serif}
 .shared{display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap;
-  max-width:960px;margin:0 auto;padding:12px 24px;background:#f2f6fc;color:#444;font-size:.85rem;box-sizing:border-box}
-.shared a{color:#1b64be}.shared .cta{background:#257de0;color:#fff;text-decoration:none;padding:6px 12px;border-radius:6px;white-space:nowrap}
+  padding:12px 24px;background:#E6F2EC;color:#14201A;font-size:14px;border-bottom:1px solid #C9D6CF}
+.shared a{color:#084D3B}.shared .cta{background:#0B6B52;color:#fff;text-decoration:none;padding:8px 14px;border-radius:6px;white-space:nowrap;font-weight:600}
+@media (max-width:640px){main{padding:20px 14px}.card{padding:16px}.map{height:340px}h1{font-size:28px}}
 """

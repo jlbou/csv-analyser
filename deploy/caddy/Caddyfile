@@ -25,6 +25,17 @@ csv.jlbou.dev {
 	}
 	redir @old_delete /app/?{query} 302
 
+	# Delete links (/app/?delete=…) open the new analyzer's delete page: it asks before
+	# deleting and looks like the rest of the site. Both analyzers share the same links.
+	@delete_page {
+		path /app/
+		query delete=*
+	}
+	handle @delete_page {
+		rewrite * /beta/?{query}
+		reverse_proxy 127.0.0.1:8082
+	}
+
 	# The analyzer (Streamlit, run with base path /app).
 	redir /app /app/ 308
 	handle /app/* {
