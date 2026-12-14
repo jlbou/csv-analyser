@@ -13,8 +13,8 @@ import altair as alt
 import numpy as np
 import pandas as pd
 
-from utils.chart_helpers import (AGGREGATIONS, BASELINE, GRID, INK, INK_SECONDARY, NEGATIVE, NEUTRAL, POSITIVE,
-                          SERIES, TAIL_FACTOR, TOP_N, MAX_HEATMAP_COLUMNS, _FREQ_NAMES, choose_frequency,
+from utils.chart_helpers import (AGGREGATIONS, palette, BASELINE, GRID, INK, INK_SECONDARY, NEGATIVE, NEUTRAL, POSITIVE,
+                          TAIL_FACTOR, TOP_N, MAX_HEATMAP_COLUMNS, _FREQ_NAMES, choose_frequency,
                           compact, spearman_with)
 
 WIDTH = "container"         # single charts stretch to the page...
@@ -42,10 +42,10 @@ def theme():
                      "tickColor": BASELINE, "tickSize": 0, "gridColor": GRID, "labelPadding": 6},
             "axisX": {"grid": False},
             "legend": {"labelColor": INK_SECONDARY, "titleColor": INK_SECONDARY},
-            "bar": {"color": SERIES},
-            "line": {"color": SERIES, "strokeWidth": 2},
-            "point": {"color": SERIES},
-            "range": {"category": [SERIES]},
+            "bar": {"color": palette().series},
+            "line": {"color": palette().series, "strokeWidth": 2},
+            "point": {"color": palette().series},
+            "range": {"category": [palette().series]},
         }
     })
 
@@ -240,7 +240,7 @@ def _line(data: pd.DataFrame, freq: str, value_title: str, from_zero: bool) -> a
               axis=alt.Axis(format=_axis_format(data["value"].abs().max()), grid=True))
     tooltip = [alt.Tooltip("when:T", title=_FREQ_NAMES[freq].capitalize(), format=fmt),
                alt.Tooltip("value:Q", title=value_title, format=",.4~g")]
-    area = alt.Chart(data).mark_area(opacity=0.08, color=SERIES).encode(x=x, y=y)
+    area = alt.Chart(data).mark_area(opacity=0.08, color=palette().series).encode(x=x, y=y)
     line = alt.Chart(data).mark_line(
         point=alt.OverlayMarkDef(filled=True, size=45, stroke="white", strokeWidth=1.5) if len(data) <= 40 else False,
         strokeCap="round", strokeJoin="round").encode(x=x, y=y, tooltip=tooltip)
@@ -285,11 +285,11 @@ def _boxplot(values: pd.Series, name: str, x_scale: alt.Scale) -> alt.Chart:
     x_axis = alt.Axis(format=_axis_format(values.abs().max()), title=name)
     whisker = alt.Chart(stats).mark_rule(color=BASELINE).encode(
         x=alt.X("low:Q", scale=x_scale, axis=x_axis), x2="high:Q", tooltip=tooltip)
-    box = alt.Chart(stats).mark_bar(size=18, color="#d3e5f9", stroke=SERIES, strokeWidth=1).encode(
+    box = alt.Chart(stats).mark_bar(size=18, color=palette().tint, stroke=palette().series, strokeWidth=1).encode(
         x=alt.X("q1:Q", scale=x_scale, axis=x_axis), x2="q3:Q", tooltip=tooltip)
-    mid = alt.Chart(stats).mark_tick(color=SERIES, size=18, thickness=2).encode(
+    mid = alt.Chart(stats).mark_tick(color=palette().series, size=18, thickness=2).encode(
         x=alt.X("median:Q", scale=x_scale, axis=x_axis), tooltip=tooltip)
-    dots = alt.Chart(pd.DataFrame({"v": outliers.values})).mark_circle(size=14, opacity=0.35, color=SERIES).encode(
+    dots = alt.Chart(pd.DataFrame({"v": outliers.values})).mark_circle(size=14, opacity=0.35, color=palette().series).encode(
         x=alt.X("v:Q", scale=x_scale, axis=x_axis), tooltip=[alt.Tooltip("v:Q", title=name, format=",.4~g")])
     return (whisker + box + mid + dots).properties(width=STACKED_WIDTH, height=40)
 

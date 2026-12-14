@@ -1,0 +1,49 @@
+"""Chart palettes the visitor can choose. They were validated with the dataviz skill's
+validate_palette.js (--ordinal); these tests keep the two properties anyone could break
+by editing a hex: lightness goes light -> dark, and the lightest step still shows on white."""
+import pandas as pd
+import pytest
+
+from utils import vl_charts
+from utils.chart_helpers import DEFAULT_PALETTE, PALETTES, palette, using_palette
+from utils.report import ReportOptions, build_report, map_data
+from utils.types import ColumnType
+
+
+def luminance(hex_color):
+    def channel(c):
+        c = int(hex_color[c:c + 2], 16) / 255
+        return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+    r, g, b = channel(1), channel(3), channel(5)
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+@pytest.mark.parametrize("key", list(PALETTES))
+def test_each_ramp_goes_light_to_dark_and_shows_on_white(key):
+    ramp = PALETTES[key].sequential
+    lum = [luminance(c) for c in ramp]
+    assert lum == sorted(lum, reverse=True)
+    assert 1.05 / (lum[0] + 0.05) >= 2.0  # WCAG contrast of the lightest step against white
+    assert PALETTES[key].series in ramp
+
+
+def test_charts_use_the_palette_they_are_made_in():
+    series = pd.Series([1.0, 2.0, 2.5, 3.0, 10.0] * 30)
+    with using_palette("green"):
+        spec = str(vl_charts.numeric_distribution(series).to_dict())
+    assert PALETTES["green"].series in spec and PALETTES["blue"].series not in spec
+    assert palette().key == DEFAULT_PALETTE  # back to the default outside the block
+    with using_palette("no-such-palette"):
+        assert palette().key == DEFAULT_PALETTE
+
+
+def test_the_report_and_its_map_use_the_chosen_palette():
+    df = pd.DataFrame({"lat": [41.38, 41.39, 41.40, 41.41, 41.42] * 5, "lon": [2.15, 2.16, 2.17, 2.18, 2.19] * 5,
+                       "price": list(range(25)), "kind": ["a", "b"] * 12 + ["a"]})
+    types = {"lat": ColumnType.NUMERIC, "lon": ColumnType.NUMERIC, "price": ColumnType.NUMERIC,
+             "kind": ColumnType.CATEGORICAL}
+    html = build_report(df, types, ReportOptions(focus="price", group="kind", coordinates=("lat", "lon"),
+                                                 palette="violet"))
+    assert PALETTES["violet"].series in html and PALETTES["violet"].sequential[-1] in html
+    with using_palette("orange"):
+        assert set(map_data(df, "lat", "lon", "price")["palette"]) <= set(PALETTES["orange"].sequential)

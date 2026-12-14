@@ -116,6 +116,23 @@
     </section>
     {% endif %}
 
+    <form class="palette-picker" method="get" action="{{ base }}/a/{{ id }}" data-view="palette">
+      {{ keep(view, "palette") }}
+      <fieldset>
+        <legend>{{ t("palette.legend") }}</legend>
+        <div class="swatches">
+          {% for p in palettes %}
+          <label class="swatch">
+            <input type="radio" name="palette" value="{{ p.key }}"{% if p.checked %} checked{% endif %}>
+            <svg width="50" height="14" aria-hidden="true">{% for c in p.ramp %}<rect x="{{ loop.index0 * 10 }}" y="0" width="10" height="14" fill="{{ c }}"/>{% endfor %}</svg>
+            <span>{{ p.name }}</span>
+          </label>
+          {% endfor %}
+        </div>
+      </fieldset>
+      <noscript><button class="btn btn-light" type="submit">{{ t("focus.apply") }}</button></noscript>
+    </form>
+
     {% if focus_options %}
     <form class="focus-bar" method="get" action="{{ base }}/a/{{ id }}" data-view="focus">
       {{ keep(view, "focus") }}

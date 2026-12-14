@@ -32,11 +32,12 @@ class View:
     value: str | None = None
     group: str | None = None
     agg: str | None = None
+    palette: str | None = None
     chosen: dict = field(default_factory=dict)  # only what was in the address, to keep it there
 
     @classmethod
     def from_query(cls, query) -> "View":
-        keys = ("focus", "column", "value", "group", "agg")
+        keys = ("focus", "column", "value", "group", "agg", "palette")
         chosen = {k: query.get(k) for k in keys if query.get(k)}
         return cls(**{k: chosen.get(k) for k in keys}, chosen=chosen)
 

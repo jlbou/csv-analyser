@@ -434,3 +434,17 @@ def test_static_assets_resolve_with_versions(client):
         assert client.get(url).status_code == 200, url
         if not url.startswith("/static/fonts/"):  # fonts never change; style.css names them as they are
             assert "?v=" in url, url
+
+
+def test_the_chosen_palette_colours_every_chart(client):
+    from utils.chart_helpers import PALETTES
+    location, page = open_bcn(client, "?palette=green")
+    assert 'value="green" checked' in page.text
+    found = specs(page.text)
+    for name in ("compare", "column"):
+        assert PALETTES["green"].series in json.dumps(found[name]), name
+        assert PALETTES["blue"].series not in json.dumps(found[name]), name
+    card = client.get(location + "/part?section=compare&palette=orange")
+    assert PALETTES["orange"].series in card.text
+    _, fallback = open_bcn(client, "?palette=rainbow")
+    assert 'value="blue" checked' in fallback.text

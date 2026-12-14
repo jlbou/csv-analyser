@@ -61,10 +61,16 @@ class ReportOptions:
     group: str | None = None              # categorical/date column for the relationship chart
     agg: str = "mean"
     coordinates: tuple[str, str] | None = None
+    palette: str | None = None            # chart colours (utils.chart_helpers.PALETTES); None = blue
 
 
 def build_report(df: pd.DataFrame, types: dict[str, ColumnType], options: ReportOptions) -> str:
-    """Return the full HTML document as a string."""
+    """Return the full HTML document as a string, with charts in the chosen palette."""
+    with charts.using_palette(options.palette):
+        return _build_report(df, types, options)
+
+
+def _build_report(df: pd.DataFrame, types: dict[str, ColumnType], options: ReportOptions) -> str:
     summary = get_summary(df)
     quality = quality_report(df, types)
     sections = [
@@ -169,10 +175,10 @@ def map_data(df, lat, lon, focus=None) -> dict:
 
     if focus:
         values = df.loc[points.index, focus]
-        colors, legend = charts.color_bins(values, charts.SEQUENTIAL, charts.NO_VALUE)
+        colors, legend = charts.color_bins(values, list(charts.palette().sequential), charts.NO_VALUE)
         values = values.astype(float).round(2).tolist()
     else:
-        colors, legend, values = pd.Series(charts.SERIES, index=points.index), [], [None] * len(points)
+        colors, legend, values = pd.Series(charts.palette().series, index=points.index), [], [None] * len(points)
 
     palette = sorted(set(colors))
     data = [[round(la, 5), round(lo, 5), palette.index(c), None if pd.isna(v) else v]

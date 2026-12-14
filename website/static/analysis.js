@@ -117,8 +117,8 @@
   function viewQuery(form) {
     // The address holds every choice made so far; this form changes only its own.
     var params = new URLSearchParams(location.search);
-    form.querySelectorAll("select").forEach(function (select) {
-      if (select.value) params.set(select.name, select.value); else params.delete(select.name);
+    form.querySelectorAll("select, input[type=radio]:checked").forEach(function (field) {
+      if (field.value) params.set(field.name, field.value); else params.delete(field.name);
     });
     return params;
   }
@@ -126,21 +126,21 @@
   function wireChoices() {
     root.querySelectorAll("form[data-view]").forEach(function (form) {
       var kind = form.getAttribute("data-view");
-      form.querySelectorAll("select").forEach(function (select) {
+      form.querySelectorAll("select, input[type=radio]").forEach(function (select) {
         select.addEventListener("change", function () {
           var params = viewQuery(form);
           history.replaceState(null, "", location.pathname + "?" + params.toString());
           var card = form.closest("[data-section]");
           var url = root.getAttribute("data-part") + "?" + params.toString();
-          if (kind !== "focus" && card) url += "&section=" + kind;
-          var busy = card || root.querySelector(".content");
+          if (kind !== "focus" && kind !== "palette" && card) url += "&section=" + kind;
+          var busy = (kind === "focus" || kind === "palette" || !card) ? root.querySelector(".content") : card;
           busy.classList.add("updating");
           refocus = select.name;
           fetch(url, { cache: "no-store" })
             .then(function (response) {
               if (!response.ok) throw response;
               return response.text().then(function (html) {
-                if (kind !== "focus" && card) {
+                if (kind !== "focus" && kind !== "palette" && card) {
                   var holder = document.createElement("div");
                   holder.innerHTML = html;
                   var fresh = holder.firstElementChild;

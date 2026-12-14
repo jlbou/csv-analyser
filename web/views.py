@@ -10,6 +10,7 @@ import pandas as pd
 from utils.analysis import get_summary, guess_focus
 from utils.quality import format_number, quality_report
 from utils.types import ColumnType
+from utils.chart_helpers import DEFAULT_PALETTE, PALETTES, using_palette
 from web import charts
 from web.store import STEPS, Analysis, Progress, TypeChange
 
@@ -51,6 +52,17 @@ def change_message(change: TypeChange, analysis: Analysis, t) -> dict:
 
 
 def page_context(analysis: Analysis, t, changed: dict | None = None, view: charts.View | None = None) -> dict:
+    view = view or charts.View()
+    with using_palette(view.palette):  # every chart below is drawn in the visitor's colours
+        return _page_context(analysis, t, changed, view)
+
+
+def palette_choices(view: charts.View) -> list[dict]:
+    chosen = view.palette if view.palette in PALETTES else DEFAULT_PALETTE
+    return [{"key": p.key, "name": p.name, "ramp": p.sequential, "checked": p.key == chosen} for p in PALETTES.values()]
+
+
+def _page_context(analysis: Analysis, t, changed: dict | None, view: charts.View) -> dict:
     df = analysis.df
     summary = get_summary(df)
     quality = quality_report(df, analysis.types)
@@ -72,7 +84,6 @@ def page_context(analysis: Analysis, t, changed: dict | None = None, view: chart
     columns = [{"index": i, "name": c, "type": analysis.types[c].value,
                 "type_label": t(f"type.{analysis.types[c].value}"),
                 "lossy": bool(analysis.failed.get(c))} for i, c in enumerate(df.columns)]
-    view = view or charts.View()
     chosen = charts.resolve(df, analysis.types, view)
     stats = _stats_table(summary["Statistics"])
     stats_rows = ({row["column"]: [(h, v) for h, v in zip(stats["headers"], row["values"])] for row in stats["rows"]}
@@ -82,6 +93,7 @@ def page_context(analysis: Analysis, t, changed: dict | None = None, view: chart
         "analysis": analysis,
         "view": view,
         "chosen": chosen,
+        "palettes": palette_choices(view),
         "focus_options": chosen["focusable"],
         "focus_card": charts.focus_card(df, analysis.types, chosen, t),
         "column_card": charts.column_card(df, analysis.types, chosen, t, stats_rows),
@@ -155,6 +167,11 @@ def _column_lists(columns: list[dict]) -> dict:
 
 def section_context(analysis: Analysis, t, view: charts.View, section: str) -> dict:
     """Only what one card needs, when the visitor changes a choice inside it."""
+    with using_palette(view.palette):
+        return _section_context(analysis, t, view, section)
+
+
+def _section_context(analysis: Analysis, t, view: charts.View, section: str) -> dict:
     df = analysis.df
     chosen = charts.resolve(df, analysis.types, view)
     context = {"status": "done", "analysis": analysis, "id": analysis.id, "view": view, "chosen": chosen}

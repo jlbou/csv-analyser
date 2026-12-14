@@ -6,6 +6,10 @@ Colours are validated with the dataviz skill's scripts/validate_palette.js:
 the sequential ramp is one hue, light to dark, and its lightest step still
 clears 2:1 against the white surface.
 """
+import contextlib
+from contextvars import ContextVar
+from dataclasses import dataclass
+
 import pandas as pd
 
 TOP_N = 15                 # more bars than this are unreadable
@@ -30,6 +34,52 @@ NEUTRAL = "#efefef"        # diverging midpoint: reads as "nothing"
 # Sequential / ordinal ramp, low -> high (blue 250..650). Validated with --ordinal.
 SEQUENTIAL = ["#84b9f3", "#519ced", "#257de0", "#1b64be", "#0f4a96"]
 NO_VALUE = "#bdbdbd"
+
+
+# ------------------------------------------------------------ chart palettes
+# The visitor can pick the hue of the charts and the report. Each palette is one hue:
+# the series colour (bars, lines) and a 5-step sequential ramp, light -> dark (map, bins),
+# all at the same OKLCH lightness and chroma as the blue one, and each validated with the
+# dataviz skill (validate_palette.js --ordinal: monotone, visible steps, light end >= 2:1).
+# The diverging pair (correlation: red/blue around grey) stays the same in every palette:
+# it means "up together / opposite", not the visitor's taste.
+
+@dataclass(frozen=True)
+class Palette:
+    key: str
+    name: str
+    series: str
+    sequential: tuple[str, ...]
+    tint: str  # light fill behind a series colour (the box of a box plot)
+
+
+PALETTES = {p.key: p for p in (
+    Palette("blue", "Blue", SERIES, tuple(SEQUENTIAL), "#d3e5f9"),
+    Palette("green", "Green", "#089472", ("#67c3a3", "#03b38a", "#089472", "#01795c", "#005b45"), "#ceeadf"),
+    Palette("violet", "Violet", "#7869dd", ("#aeabf2", "#928aec", "#7869dd", "#6153bb", "#493c93"), "#e0e0f9"),
+    Palette("orange", "Orange", "#cc5200", ("#eba07f", "#df7949", "#cc5200", "#a84200", "#803102"), "#f7dcd1"),
+)}
+DEFAULT_PALETTE = "blue"
+_active = ContextVar("palette", default=PALETTES[DEFAULT_PALETTE])
+
+
+def palette() -> Palette:
+    """The palette charts are drawn with right now (blue unless using_palette says otherwise)."""
+    return _active.get()
+
+
+@contextlib.contextmanager
+def using_palette(key: str | None):
+    """Draw the charts made (and turned into specs) inside this block with another palette.
+
+    Altair applies the theme when a chart is turned into a spec (to_dict): do that inside too.
+    An unknown key means the default palette.
+    """
+    token = _active.set(PALETTES.get(key or DEFAULT_PALETTE, PALETTES[DEFAULT_PALETTE]))
+    try:
+        yield
+    finally:
+        _active.reset(token)
 
 _FREQ_NAMES = {"D": "day", "M": "month", "Y": "year"}
 

@@ -68,6 +68,8 @@ STRINGS = {
         "progress.reload": "Reload to see the result",
         "error.heading": "This file can't be analyzed",
         "error.again": "Try another file",
+        "palette.legend": "Chart colours",
+        "palette.hint": "Also used in the downloaded report.",
         "focus.label": "What do you want to explain?",
         "focus.none": "Nothing in particular",
         "focus.apply": "Show",
