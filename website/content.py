@@ -6,7 +6,7 @@ TAGLINE = "Drop a CSV. See what's in it."
 DESCRIPTION = ("Free online CSV analyzer: upload a CSV file and get column types, data quality "
                "checks, statistics and interactive charts in seconds. No sign-up; files are "
                "analyzed in memory and never stored.")
-TITLE = "CSV Analyzer: free online CSV file analysis, data quality and charts"
+TITLE = "CSV Analyzer: free online CSV analysis"
 AUTHOR = "Joel León"
 AUTHOR_URL = "https://github.com/jlbou"
 SOURCE_URL = "https://github.com/jlbou/csv-analyser"

@@ -135,3 +135,8 @@ def test_the_product_name_is_spelled_one_way(site):
         if path.suffix in {".html", ".txt", ".xml", ".js", ".css"}:
             text = path.read_text(encoding="utf-8")
             assert "CSV Analyser" not in text and "analyser" not in text.replace("csv-analyser", ""), path
+
+
+def test_the_title_starts_with_the_name_and_fits_in_search_results(site):
+    title = re.search(r"<title>(.*?)</title>", (site / "index.html").read_text(encoding="utf-8")).group(1)
+    assert title.startswith("CSV Analyzer") and len(title) <= 60

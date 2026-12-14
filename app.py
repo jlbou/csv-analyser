@@ -8,7 +8,7 @@ from utils.handoff import HANDOFF_ENV_VAR, HandoffStore
 from utils.loader import CSVLoadError, load_csv
 from utils.usage import log_event
 
-st.set_page_config(layout="wide")
+st.set_page_config(page_title="CSV Analyzer", layout="wide")
 
 
 @st.cache_data(show_spinner="Reading file...")
@@ -86,8 +86,9 @@ if "dropped" in st.session_state:
     st.stop()
 
 if st.session_state.pop("dropped_missing", False):
-    st.warning("This file is no longer here. Files dropped on the home page can be opened once "
-               "(reloading the page opens it again) and are deleted after 5 minutes. "
+    st.warning("This file is no longer here. A file dropped on the home page can be opened only "
+               "once, and reloading the page counts as opening it again; unopened files are deleted "
+               "after 5 minutes. "
                "[Drop it again on the home page](/) or upload it below, in “Try it yourself”.")
 
 demo, user = st.tabs(["Demonstration", "Try it yourself"])
