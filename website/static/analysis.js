@@ -130,6 +130,7 @@
         select.addEventListener("change", function () {
           var params = viewQuery(form);
           history.replaceState(null, "", location.pathname + "?" + params.toString());
+          syncActions();
           var card = form.closest("[data-section]");
           var url = root.getAttribute("data-part") + "?" + params.toString();
           if (kind !== "focus" && kind !== "palette" && card) url += "&section=" + kind;
@@ -197,7 +198,47 @@
     });
   }
 
+  // ------------------------------------------------------------ top bar actions
+  // "Share link" and "Download report" carry the current choices, so the report matches the page.
+  function syncActions() {
+    document.querySelectorAll("a[data-keep-query]").forEach(function (a) {
+      a.href = a.href.split("?")[0] + location.search;
+    });
+  }
+
+  function wireDownload() {
+    var link = document.getElementById("download-report");
+    if (!link || link.getAttribute("data-wired")) return;
+    link.setAttribute("data-wired", "1");
+    link.addEventListener("click", function (event) {
+      if (!window.fetch || !window.URL || !URL.createObjectURL) return;  // plain download instead
+      event.preventDefault();
+      if (link.classList.contains("busy")) return;
+      var label = link.textContent;
+      link.classList.add("busy");
+      link.textContent = link.getAttribute("data-preparing");
+      fetch(link.href, { cache: "no-store" })
+        .then(function (response) {
+          if (!response.ok) throw response;
+          var disposition = response.headers.get("Content-Disposition") || "";
+          var match = /filename\*=UTF-8''([^;]+)/.exec(disposition) || /filename="([^"]+)"/.exec(disposition);
+          var name = match ? decodeURIComponent(match[1]) : "report.html";
+          return response.blob().then(function (blob) {
+            var url = URL.createObjectURL(blob);
+            var a = document.createElement("a");
+            a.href = url; a.download = name;
+            document.body.appendChild(a); a.click(); a.remove();
+            setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
+          });
+        })
+        .catch(function () { window.location.href = link.href; })
+        .then(function () { link.classList.remove("busy"); link.textContent = label; });
+    });
+  }
+
   function wire() {
+    syncActions();
+    wireDownload();
     wireSearch();
     wireTypes();
     wireChoices();

@@ -1,0 +1,20 @@
+{% extends "base_app.html" %}
+{% block title %}{{ t("share.heading") }}: {{ name }}{% endblock %}
+{% block crumbs %}<span class="crumb-sep" aria-hidden="true">/</span><span class="crumb-file">{{ name }}</span>{% endblock %}
+{% block main %}
+<section class="narrow section-tight">
+  <h1 class="h1-small">{{ t("share.heading") }}</h1>
+  {% if not available %}
+  <p class="lead">{{ t("share.unavailable") }}</p>
+  {% else %}
+  <p class="lead">{{ t("share.notice", date=date) }}</p>
+  <p>{{ t("share.same_view") }}</p>
+  {% if error %}<p class="drop-error" role="alert">{{ error }}</p>{% endif %}
+  <form class="share-form" method="post" action="{{ base }}/a/{{ id }}/share{% if query %}?{{ query }}{% endif %}">
+    <label class="check"><input type="checkbox" name="agree" value="yes" required> {{ t("share.agree") }}</label>
+    <p><button class="btn btn-primary" type="submit">{{ t("share.create") }}</button></p>
+  </form>
+  {% endif %}
+  <p><a href="{{ base }}/a/{{ id }}{% if query %}?{{ query }}{% endif %}">{{ t("share.back") }}</a></p>
+</section>
+{% endblock %}

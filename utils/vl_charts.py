@@ -13,7 +13,7 @@ import altair as alt
 import numpy as np
 import pandas as pd
 
-from utils.chart_helpers import (AGGREGATIONS, palette, BASELINE, GRID, INK, INK_SECONDARY, NEGATIVE, NEUTRAL, POSITIVE,
+from utils.chart_helpers import (AGGREGATIONS, palette, BASELINE, GRID, INK, INK_SECONDARY, NEUTRAL,
                           TAIL_FACTOR, TOP_N, MAX_HEATMAP_COLUMNS, _FREQ_NAMES, choose_frequency,
                           compact, spearman_with)
 
@@ -162,7 +162,7 @@ def correlation(df: pd.DataFrame) -> alt.Chart:
     )
     cells = base.mark_rect(stroke="white", strokeWidth=2).encode(
         color=alt.Color("r:Q", title="correlation",
-                        scale=alt.Scale(domain=[-1, 0, 1], range=[NEGATIVE, NEUTRAL, POSITIVE]),
+                        scale=alt.Scale(domain=[-1, 0, 1], range=[palette().negative, NEUTRAL, palette().positive]),
                         legend=alt.Legend(values=[-1, -0.5, 0, 0.5, 1], format=".1~f", gradientLength=size * 0.6)),
         tooltip=[alt.Tooltip("a:N", title="Column"), alt.Tooltip("b:N", title="With"),
                  alt.Tooltip("r:Q", title="Spearman", format=".2f")],
@@ -178,7 +178,7 @@ def correlation(df: pd.DataFrame) -> alt.Chart:
     frame = {"pixel_width": size + label_room + 130, "pixel_height": size + label_room + 80}
     return layers.properties(width=size, height=size, usermeta=frame, title=alt.Title(
         "Correlation between numeric columns",
-        subtitle="Spearman · red: rise together · blue: one rises as the other falls · grey: unrelated"))
+        subtitle="Spearman · from -1 (one rises as the other falls) through 0 (unrelated) to +1 (rise together)"))
 
 
 def target_correlation(df: pd.DataFrame, target: str, top_n: int = TOP_N) -> alt.Chart:
@@ -195,7 +195,7 @@ def target_correlation(df: pd.DataFrame, target: str, top_n: int = TOP_N) -> alt
     bars = alt.Chart(data).mark_bar(cornerRadiusEnd=4, height={"band": 0.62}).encode(
         x=alt.X("r:Q", scale=alt.Scale(domain=[-1.15, 1.15]), axis=None),
         y=y,
-        color=alt.condition(alt.datum.r > 0, alt.value(POSITIVE), alt.value(NEGATIVE)),
+        color=alt.condition(alt.datum.r > 0, alt.value(palette().positive), alt.value(palette().negative)),
         tooltip=[alt.Tooltip("column:N", title="Column"), alt.Tooltip("r:Q", title="Spearman", format="+.2f")],
     )
     # positive values: label right of the bar tip; negative: left of it
@@ -206,7 +206,7 @@ def target_correlation(df: pd.DataFrame, target: str, top_n: int = TOP_N) -> alt
     return (bars + text + zero).properties(
         width=WIDTH, height=_bar_height(len(data)), title=alt.Title(
             _top_title(f"What moves with {target}", len(corr), top_n),
-            subtitle=f"Spearman correlation · red: higher {target} comes with higher values · blue: with lower"))
+            subtitle=f"Spearman correlation · right: higher {target} comes with higher values · left: with lower"))
 
 
 # ---------------------------------------------------------------- helpers

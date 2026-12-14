@@ -22,12 +22,21 @@ from functools import lru_cache
 from pathlib import Path
 
 from fastapi import FastAPI, File, Request, UploadFile
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.concurrency import run_in_threadpool
 
+import re
+import secrets
+from datetime import datetime, timezone
+from urllib.parse import quote
+
+from utils.report import ReportOptions, add_share_header, build_report
+from utils.shares import APP_URL, SHARE_BASE_URL, TTL, ShareError, ShareStore
+from utils.shares import ENV_VAR as SHARES_ENV_VAR
 from utils.types import ColumnType
+from utils.usage import log_event
 from web.store import AnalysisStore
 from web.strings import translator
 from web.charts import View
@@ -61,7 +70,7 @@ PURGE_EVERY = 60  # seconds
 
 
 def create_app(store: AnalysisStore, base: str = BASE, max_reads: int = MAX_CONCURRENT_READS,
-               max_waiting: int = MAX_WAITING) -> FastAPI:
+               max_waiting: int = MAX_WAITING, shares: ShareStore | None = None) -> FastAPI:
     # Files are processed in the background, at most max_reads at once; a few more may wait.
     workers = ThreadPoolExecutor(max_workers=max(max_reads, 1), thread_name_prefix="analysis")
     slots = threading.BoundedSemaphore(max_reads + max_waiting) if max_reads else None
@@ -111,11 +120,16 @@ def create_app(store: AnalysisStore, base: str = BASE, max_reads: int = MAX_CONC
             return JSONResponse({"message": error}, status_code=status)
         return page(request, "upload.html", code=status, error=error)
 
-    def run(analysis_id):
+    def run(analysis_id, size):
         try:
             timings = []
             store.process(analysis_id, timings)
             log.info("timing process %s", " ".join(f"{name}={sec:.2f}s" for name, sec in timings))
+            done = store.progress(analysis_id)
+            if done is not None and done.status == "done":
+                log_event("upload", session_of(analysis_id), rows=done.rows, columns=len(done.columns), size_bytes=size)
+            elif done is not None:
+                log_event("upload_error", session_of(analysis_id), size_bytes=size)
         finally:
             slots.release()
 
@@ -128,15 +142,103 @@ def create_app(store: AnalysisStore, base: str = BASE, max_reads: int = MAX_CONC
         except BaseException:
             slots.release()
             raise
-        workers.submit(run, analysis_id)
+        workers.submit(run, analysis_id, len(content))
         location = f"{base}/a/{analysis_id}"
         if wants_json(request):
             return JSONResponse({"location": location})
         return RedirectResponse(location, status_code=303)
 
+    def session_of(analysis_id):
+        # Usage counts group events by visit; an analysis is one visit. Never the file's name.
+        return analysis_id[:12]
+
     @app.get(f"{base}/", response_class=HTMLResponse)
     def home(request: Request):
+        if "delete" in request.query_params:  # a share link's delete address
+            return page(request, "delete.html", share_id=request.query_params.get("delete", ""),
+                        key=request.query_params.get("key", ""), result=None)
+        log_event("visit", secrets.token_hex(6))
         return upload_page(request)
+
+    @app.post(f"{base}/delete", response_class=HTMLResponse)
+    async def delete_share(request: Request):
+        """Asked for on purpose (a button): chat apps open links by themselves to show a preview,
+        and that must not delete anything."""
+        form = await request.form(max_fields=5)
+        share_id, key = str(form.get("delete", "")), str(form.get("key", ""))
+        deleted = shares is not None and await run_in_threadpool(shares.delete, share_id, key)
+        if deleted:
+            log_event("share_deleted", secrets.token_hex(6))
+        return page(request, "delete.html", code=200 if deleted else 404, share_id=share_id, key=key,
+                    result="done" if deleted else "failed")
+
+    def report_options(analysis, view):
+        """The report matches the page: same focus, comparison and colours."""
+        from web.charts import resolve
+        chosen = resolve(analysis.df, analysis.types, view)
+        return ReportOptions(file_name=analysis.name, focus=chosen["focus"], group=chosen["group"],
+                             agg=chosen["agg"] or "mean", coordinates=chosen["coordinates"], palette=view.palette)
+
+    @app.get(f"{base}/a/{{analysis_id}}/report")
+    def report(request: Request, analysis_id: str):
+        analysis = store.get(analysis_id)
+        if analysis is None:
+            return page(request, "expired.html", code=404)
+        start = time.perf_counter()
+        html_text = build_report(analysis.df, analysis.types,
+                                 report_options(analysis, View.from_query(request.query_params)))
+        log.info("timing report total=%.2fs", time.perf_counter() - start)
+        log_event("report", session_of(analysis_id), rows=analysis.df.shape[0], columns=analysis.df.shape[1])
+        stem = Path(analysis.name).name
+        for suffix in (".gz", ".csv", ".tsv", ".txt"):
+            stem = stem[: -len(suffix)] if stem.lower().endswith(suffix) else stem
+        filename = f"{stem or 'data'}_report.html"
+        ascii_name = re.sub(r"[^A-Za-z0-9._-]+", "_", filename)
+        return Response(html_text, media_type="text/html; charset=utf-8", headers={
+            "Content-Disposition": f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(filename)}",
+            "Cache-Control": "no-store"})
+
+    def share_page(request, analysis, view, error=None, code=200):
+        expires = datetime.now(timezone.utc) + TTL
+        return page(request, "share.html", code=code, analysis=analysis, id=analysis.id, name=analysis.name,
+                    query=view.query(), error=error, available=shares is not None,
+                    date=f"{expires.day} {expires:%B %Y}")
+
+    @app.get(f"{base}/a/{{analysis_id}}/share", response_class=HTMLResponse)
+    def share_form(request: Request, analysis_id: str):
+        analysis = store.get(analysis_id)
+        if analysis is None:
+            return page(request, "expired.html", code=404)
+        return share_page(request, analysis, View.from_query(request.query_params))
+
+    @app.post(f"{base}/a/{{analysis_id}}/share", response_class=HTMLResponse)
+    async def share_create(request: Request, analysis_id: str):
+        analysis = await run_in_threadpool(store.get, analysis_id)
+        if analysis is None:
+            return page(request, "expired.html", code=404)
+        view = View.from_query(request.query_params)
+        form = await request.form(max_fields=5)
+        if shares is None:
+            return share_page(request, analysis, view, code=503)
+        if form.get("agree") != "yes":
+            return share_page(request, analysis, view, error=t("share.must_agree"), code=422)
+        expires = datetime.now(timezone.utc) + TTL
+        client = (request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+                  or (request.client.host if request.client else "unknown"))
+
+        def make():
+            report_html = build_report(analysis.df, analysis.types, report_options(analysis, view))
+            return shares.create(add_share_header(report_html, expires, APP_URL), client=client)
+
+        try:
+            share = await run_in_threadpool(make)
+        except ShareError as e:
+            return share_page(request, analysis, view, error=str(e), code=429)
+        log_event("share_created", session_of(analysis_id), rows=analysis.df.shape[0], columns=analysis.df.shape[1])
+        return page(request, "share_done.html", analysis=analysis, id=analysis.id, name=analysis.name,
+                    query=view.query(), share_url=f"{SHARE_BASE_URL}/{share.id}",
+                    delete_url=f"{APP_URL}/?delete={share.id}&key={share.delete_key}",
+                    date=f"{share.expires_at.day} {share.expires_at:%B %Y}")
 
     @app.post(f"{base}/analyses")
     def upload(request: Request, file: UploadFile | None = File(None)):
@@ -241,4 +343,5 @@ def make_app() -> FastAPI:
     root = os.environ.get(ANALYSES_ENV_VAR)
     if not root:
         raise RuntimeError(f"Set {ANALYSES_ENV_VAR} to the analyses folder (a tmpfs mount).")
-    return create_app(AnalysisStore(root))
+    shares_root = os.environ.get(SHARES_ENV_VAR)
+    return create_app(AnalysisStore(root), shares=ShareStore(shares_root) if shares_root else None)

@@ -10,7 +10,7 @@ import pandas as pd
 from utils.analysis import get_summary, guess_focus
 from utils.quality import format_number, quality_report
 from utils.types import ColumnType
-from utils.chart_helpers import DEFAULT_PALETTE, PALETTES, using_palette
+from utils.chart_helpers import DEFAULT_PALETTE, NEUTRAL, PALETTES, using_palette
 from web import charts
 from web.store import STEPS, Analysis, Progress, TypeChange
 
@@ -59,7 +59,10 @@ def page_context(analysis: Analysis, t, changed: dict | None = None, view: chart
 
 def palette_choices(view: charts.View) -> list[dict]:
     chosen = view.palette if view.palette in PALETTES else DEFAULT_PALETTE
-    return [{"key": p.key, "name": p.name, "ramp": p.sequential, "checked": p.key == chosen} for p in PALETTES.values()]
+    # The swatch reads like the palette: its hue dark -> light, the grey middle, the second hue light -> dark.
+    return [{"key": p.key, "name": p.name, "checked": p.key == chosen,
+             "strip": [p.sequential[-1], p.sequential[2], p.sequential[0], NEUTRAL,
+                       p.positive_light, p.positive, p.positive_dark]} for p in PALETTES.values()]
 
 
 def _page_context(analysis: Analysis, t, changed: dict | None, view: charts.View) -> dict:

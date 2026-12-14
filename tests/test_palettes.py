@@ -45,5 +45,16 @@ def test_the_report_and_its_map_use_the_chosen_palette():
     html = build_report(df, types, ReportOptions(focus="price", group="kind", coordinates=("lat", "lon"),
                                                  palette="violet"))
     assert PALETTES["violet"].series in html and PALETTES["violet"].sequential[-1] in html
-    with using_palette("orange"):
-        assert set(map_data(df, "lat", "lon", "price")["palette"]) <= set(PALETTES["orange"].sequential)
+    with using_palette("amber"):
+        assert set(map_data(df, "lat", "lon", "price")["palette"]) <= set(PALETTES["amber"].sequential)
+
+
+@pytest.mark.parametrize("key", list(PALETTES))
+def test_correlation_charts_use_the_palettes_two_hues(key):
+    df = pd.DataFrame({"a": range(40), "b": [x * 2 for x in range(40)], "c": [-x for x in range(40)]})
+    with using_palette(key):
+        heat = str(vl_charts.correlation(df).to_dict())
+        bars = str(vl_charts.target_correlation(df, "a").to_dict())
+    for spec in (heat, bars):
+        assert PALETTES[key].positive in spec and PALETTES[key].negative in spec
+    assert "red" not in bars and "blue" not in bars  # subtitles don't name colours that can change

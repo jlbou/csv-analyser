@@ -1,0 +1,13 @@
+{% extends "base_app.html" %}
+{% block title %}{{ t("share.done") }}: {{ name }}{% endblock %}
+{% block crumbs %}<span class="crumb-sep" aria-hidden="true">/</span><span class="crumb-file">{{ name }}</span>{% endblock %}
+{% block main %}
+<section class="narrow section-tight">
+  <h1 class="h1-small">{{ t("share.done") }}</h1>
+  <h2 class="link-label">{{ t("share.link", date=date) }}</h2>
+  <p class="link-box"><a href="{{ share_url }}">{{ share_url }}</a></p>
+  <h2 class="link-label">{{ t("share.delete_link") }}</h2>
+  <p class="link-box"><code>{{ delete_url }}</code></p>
+  <p><a href="{{ base }}/a/{{ id }}{% if query %}?{{ query }}{% endif %}">{{ t("share.back") }}</a></p>
+</section>
+{% endblock %}

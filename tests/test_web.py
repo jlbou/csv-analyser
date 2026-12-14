@@ -444,7 +444,78 @@ def test_the_chosen_palette_colours_every_chart(client):
     for name in ("compare", "column"):
         assert PALETTES["green"].series in json.dumps(found[name]), name
         assert PALETTES["blue"].series not in json.dumps(found[name]), name
-    card = client.get(location + "/part?section=compare&palette=orange")
-    assert PALETTES["orange"].series in card.text
+    card = client.get(location + "/part?section=compare&palette=amber")
+    assert PALETTES["amber"].series in card.text
     _, fallback = open_bcn(client, "?palette=rainbow")
     assert 'value="blue" checked' in fallback.text
+
+
+# ---------------------------------------------------------------- report, sharing, deleting
+
+@pytest.fixture
+def full_client(tmp_path, monkeypatch):
+    from utils.shares import ShareStore
+    usage = tmp_path / "usage.jsonl"
+    monkeypatch.setenv("USAGE_LOG", str(usage))
+    store = AnalysisStore(tmp_path / "analyses")
+    shares = ShareStore(tmp_path / "shares")
+    with TestClient(create_app(store, shares=shares), follow_redirects=False) as c:
+        c.usage, c.shares_dir = usage, tmp_path / "shares"
+        yield c
+
+
+def test_the_report_matches_the_page(full_client):
+    from utils.chart_helpers import PALETTES
+    location, page = open_bcn(full_client, "?palette=violet&focus=reviews")
+    assert 'id="download-report"' in page.text and "report?" in page.text
+    report = full_client.get(location + "/report?palette=violet&focus=reviews")
+    assert report.status_code == 200
+    assert report.headers["Content-Disposition"].startswith('attachment; filename="bcn_report.html"')
+    assert PALETTES["violet"].series in report.text and "reviews" in report.text
+    assert '"event": "report"' in full_client.usage.read_text()
+
+
+def test_sharing_needs_consent_then_gives_both_links(full_client):
+    location, _ = open_bcn(full_client)
+    form = full_client.get(location + "/share")
+    assert "Anyone with the link can see this report" in form.text and 'name="agree"' in form.text
+    refused = full_client.post(location + "/share", data={})
+    assert refused.status_code == 422 and not list((full_client.shares_dir / "public").glob("*.html"))
+    done = full_client.post(location + "/share?palette=teal", data={"agree": "yes"})
+    assert done.status_code == 200
+    published = list((full_client.shares_dir / "public").glob("*.html"))
+    assert len(published) == 1 and "noindex" in published[0].read_text(encoding="utf-8")
+    share_id = published[0].stem
+    assert f"https://s.jlbou.dev/{share_id}" in done.text
+    key = re.search(rf"\?delete={share_id}&amp;key=([A-Za-z0-9_-]+)", done.text).group(1)
+
+    confirm = full_client.get(f"/beta/?delete={share_id}&key={key}")
+    assert "Delete this link" in confirm.text and published[0].exists()  # opening deletes nothing
+    wrong = full_client.post("/beta/delete", data={"delete": share_id, "key": "nope"})
+    assert wrong.status_code == 404 and published[0].exists()
+    gone = full_client.post("/beta/delete", data={"delete": share_id, "key": key})
+    assert "The link was deleted" in gone.text and not published[0].exists()
+    events = full_client.usage.read_text()
+    assert '"event": "share_created"' in events and '"event": "share_deleted"' in events
+
+
+def test_without_a_shares_folder_sharing_says_so(client):
+    location = done_analysis(client)
+    assert "Share links are not available" in client.get(location + "/share").text
+
+
+def test_uploads_and_visits_are_counted_without_names(full_client):
+    full_client.get("/beta/")
+    response = full_client.post("/beta/analyses", files={"file": ("secret-name.csv", CSV, "text/csv")})
+    wait_done(full_client, response.headers["location"])
+    import time
+    for _ in range(100):  # the count is written just after the page says "done"
+        if '"event": "upload"' in full_client.usage.read_text():
+            break
+        time.sleep(0.02)
+    events = [json.loads(line) for line in full_client.usage.read_text().splitlines()]
+    kinds = [e["event"] for e in events]
+    assert "visit" in kinds and "upload" in kinds
+    upload = next(e for e in events if e["event"] == "upload")
+    assert upload["rows"] == 21 and upload["columns"] == 3
+    assert "secret-name" not in full_client.usage.read_text()

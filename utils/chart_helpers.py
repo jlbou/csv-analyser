@@ -37,27 +37,39 @@ NO_VALUE = "#bdbdbd"
 
 
 # ------------------------------------------------------------ chart palettes
-# The visitor can pick the hue of the charts and the report. Each palette is one hue:
-# the series colour (bars, lines) and a 5-step sequential ramp, light -> dark (map, bins),
-# all at the same OKLCH lightness and chroma as the blue one, and each validated with the
-# dataviz skill (validate_palette.js --ordinal: monotone, visible steps, light end >= 2:1).
-# The diverging pair (correlation: red/blue around grey) stays the same in every palette:
-# it means "up together / opposite", not the visitor's taste.
+# The visitor picks the colours of the charts, the map and the report. Each palette has two
+# hues: its own (bars, lines, and a 5-step ramp light -> dark for the map and bins) and a
+# contrasting one, which with the first makes the diverging pair of the correlation charts
+# (positive / negative around a grey midpoint). Ramps share the blue one's OKLCH lightness
+# and chroma; every ramp (--ordinal) and every diverging pair was checked with the dataviz
+# skill's validate_palette.js: monotone light -> dark, visible steps, the light end clears
+# 2:1 on white, and the two poles stay apart under colour-vision deficiency (CVD dE >= 8).
+# Magnitude stays one hue on purpose: a ramp that changes hue reads as categories.
 
 @dataclass(frozen=True)
 class Palette:
     key: str
-    name: str
+    name: str            # for screen readers; the picker shows colours only
     series: str
     sequential: tuple[str, ...]
-    tint: str  # light fill behind a series colour (the box of a box plot)
+    tint: str            # light fill behind the series colour (the box of a box plot)
+    negative: str        # diverging pole: one rises as the other falls
+    positive: str        # diverging pole: rise together
+    positive_light: str  # the picker's swatch: tones of the second hue
+    positive_dark: str
 
 
 PALETTES = {p.key: p for p in (
-    Palette("blue", "Blue", SERIES, tuple(SEQUENTIAL), "#d3e5f9"),
-    Palette("green", "Green", "#089472", ("#67c3a3", "#03b38a", "#089472", "#01795c", "#005b45"), "#ceeadf"),
-    Palette("violet", "Violet", "#7869dd", ("#aeabf2", "#928aec", "#7869dd", "#6153bb", "#493c93"), "#e0e0f9"),
-    Palette("orange", "Orange", "#cc5200", ("#eba07f", "#df7949", "#cc5200", "#a84200", "#803102"), "#f7dcd1"),
+    Palette("blue", "Blue and red", series="#257de0", sequential=("#84b9f3", "#519ced", "#257de0", "#1b64be", "#0f4a96"), tint="#d4e5fa",
+            negative="#257de0", positive="#ec4647", positive_light="#e7958e", positive_dark="#932b2a"),
+    Palette("teal", "Teal and orange", series="#009090", sequential=("#53c2c2", "#04aeaf", "#009090", "#077575", "#065959"), tint="#caebea",
+            negative="#009090", positive="#d76503", positive_light="#e19b74", positive_dark="#873d02"),
+    Palette("violet", "Violet and gold", series="#7f66db", sequential=("#ada4ea", "#9887e9", "#7f66db", "#6850b9", "#4f3a91"), tint="#e2e0f9",
+            negative="#7f66db", positive="#be7902", positive_light="#d7a365", positive_dark="#774a03"),
+    Palette("green", "Green and pink", series="#009744", sequential=("#7fc18d", "#4db168", "#009744", "#037b37", "#005e28"), tint="#d4ead7",
+            negative="#009744", positive="#de479b", positive_light="#de94b7", positive_dark="#8a2b60"),
+    Palette("amber", "Amber and blue", series="#c45c04", sequential=("#e29c74", "#dd7b3f", "#c45c04", "#a04a03", "#7a3702"), tint="#f7ddcf",
+            negative="#c45c04", positive="#5e7dff", positive_light="#95abee", positive_dark="#384ca2"),
 )}
 DEFAULT_PALETTE = "blue"
 _active = ContextVar("palette", default=PALETTES[DEFAULT_PALETTE])

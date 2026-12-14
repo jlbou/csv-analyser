@@ -46,6 +46,7 @@ sudo docker run -d --name csv-web --restart unless-stopped \
   -p 127.0.0.1:8082:8082 --memory 1000m --memory-swap 1500m \
   --tmpfs /tmp:size=64m,mode=1777 \
   -e ANALYSES_DIR=/analyses -v csv-analyses:/analyses \
+  -e USAGE_LOG=/data/usage.jsonl -e SHARES_DIR=/data/shares -v "$DATA:/data" \
   "$IMAGE" uvicorn --factory web.app:make_app --host 0.0.0.0 --port 8082 --no-access-log
 
 sudo docker exec caddy caddy validate --config /etc/caddy/Caddyfile

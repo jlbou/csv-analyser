@@ -1,0 +1,19 @@
+{% extends "base_app.html" %}
+{% block title %}{{ t("delete.heading") }}{% endblock %}
+{% block main %}
+<section class="narrow section-tight">
+  <h1 class="h1-small">{{ t("delete.heading") }}</h1>
+  {% if result == "done" %}
+  <p class="change change-ok" role="status">{{ t("delete.done") }}</p>
+  {% else %}
+  {% if result == "failed" %}<p class="change change-refused" role="alert">{{ t("delete.failed") }}</p>{% endif %}
+  <p class="lead">{{ t("delete.text") }}</p>
+  <form method="post" action="{{ base }}/delete">
+    <input type="hidden" name="delete" value="{{ share_id }}">
+    <input type="hidden" name="key" value="{{ key }}">
+    <button class="btn btn-primary" type="submit">{{ t("delete.button") }}</button>
+  </form>
+  {% endif %}
+  <p><a href="{{ base }}/">{{ t("delete.go") }}</a></p>
+</section>
+{% endblock %}

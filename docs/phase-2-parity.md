@@ -63,17 +63,17 @@ Ticked: works at `/beta/` (with tests).
 
 ## Report and sharing
 
-- [ ] "Prepare report" then download one self-contained HTML file named `<file>_report.html`, using
+- [x] "Prepare report" then download one self-contained HTML file named `<file>_report.html`, using
       the current focus, group and aggregation (`render_report_download`, `utils/report.py`).
-- [ ] Share: consent checkbox, then a read-only link on `s.jlbou.dev` for 30 days and a delete link
+- [x] Share: consent checkbox, then a read-only link on `s.jlbou.dev` for 30 days and a delete link
       shown once; per-client hourly limit and size limits with clear errors (`render_share`,
       `utils/shares.py`).
-- [ ] Delete page from the delete link: asks before deleting, then says whether it worked
+- [x] Delete page from the delete link: asks before deleting, then says whether it worked
       (`render_delete_page`). Existing delete links (`/app/?delete=…`, `/?delete=…`) keep working.
 
 ## Around the tool
 
-- [ ] Anonymous usage events, same names and fields: visit, upload, upload_error, report,
+- [x] Anonymous usage events, same names and fields: visit, upload, upload_error, report,
       share_created, share_deleted (`utils/usage.py`), counted once per visitor session.
 - [ ] Privacy link on the page; the privacy page updated for the new retention (an analysis is kept
       in memory until 30 minutes after the last click, never on disk).
@@ -89,3 +89,5 @@ Ticked: works at `/beta/` (with tests).
 - Reloading the page keeps the analysis (for 30 minutes), which Streamlit can't do today.
 - The choices (focus, column, comparison) live in the page's address: a reload or a copied link shows the same view.
 - Statistics live in the column details card; the table of every numeric column is folded below.
+- The visitor picks the chart colours (five two-hue palettes); the report and share links use them too.
+- The report downloads in one click (no "Prepare report" step) and shares are made on their own page.

@@ -124,8 +124,8 @@
           {% for p in palettes %}
           <label class="swatch">
             <input type="radio" name="palette" value="{{ p.key }}"{% if p.checked %} checked{% endif %}>
-            <svg width="50" height="14" aria-hidden="true">{% for c in p.ramp %}<rect x="{{ loop.index0 * 10 }}" y="0" width="10" height="14" fill="{{ c }}"/>{% endfor %}</svg>
-            <span>{{ p.name }}</span>
+            <svg width="70" height="16" aria-hidden="true">{% for c in p.strip %}<rect x="{{ loop.index0 * 10 }}" y="0" width="10" height="16" fill="{{ c }}"/>{% endfor %}</svg>
+            <span class="sr-only">{{ p.name }}</span>
           </label>
           {% endfor %}
         </div>
