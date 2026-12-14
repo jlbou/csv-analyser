@@ -43,16 +43,30 @@ class AnalysisStore:
         self.root.mkdir(parents=True, exist_ok=True)
 
     # ------------------------------------------------------------------ create
-    def create(self, raw: pd.DataFrame, name: str, encoding: str, separator: str) -> Analysis:
-        """Store a file read by utils.loader (all text), with its detected types."""
+    def create(self, raw: pd.DataFrame, name: str, encoding: str, separator: str,
+               timings: list | None = None) -> Analysis:
+        """Store a file read by utils.loader (all text), with its detected types.
+
+        timings, if given, receives (step, seconds) pairs: where the time goes on a slow server.
+        """
+        timings = timings if timings is not None else []
+        clock = time.perf_counter
+        start = clock()
         types = infer_column_types(raw)
+        timings.append(("infer_types", clock() - start))
         analysis_id = secrets.token_urlsafe(16)
         folder = self.root / analysis_id
         folder.mkdir()
         try:
+            start = clock()
             raw.to_parquet(folder / "raw.parquet", index=False)
+            timings.append(("write_raw", clock() - start))
+            start = clock()
             df, failed = apply_types(raw, types)
+            timings.append(("apply_types", clock() - start))
+            start = clock()
             df.to_parquet(folder / "typed.parquet", index=False)
+            timings.append(("write_typed", clock() - start))
             self._write_meta(folder, {"name": name, "encoding": encoding, "separator": separator,
                                       "types": {c: t.value for c, t in types.items()}, "failed": failed})
         except BaseException:

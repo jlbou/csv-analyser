@@ -10,8 +10,10 @@ never blocks the server's event loop. A semaphore caps how many files are read a
 """
 import asyncio
 import contextlib
+import logging
 import os
 import threading
+import time
 from pathlib import Path
 
 from fastapi import FastAPI, File, Request, UploadFile
@@ -23,6 +25,8 @@ from utils.loader import CSVLoadError, load_csv
 from web.store import AnalysisStore
 from web.strings import translator
 from web.views import page_context
+
+log = logging.getLogger("uvicorn.error")  # shown by `docker logs`
 
 ROOT = Path(__file__).resolve().parents[1]
 ANALYSES_ENV_VAR = "ANALYSES_DIR"
@@ -52,6 +56,28 @@ def create_app(store: AnalysisStore, base: str = BASE, max_reads: int = MAX_CONC
         task.cancel()
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+
+    @app.middleware("http")
+    async def timing(request: Request, call_next):
+        """How long each step takes, in the log and in the Server-Timing header (browser dev tools).
+        "total" includes receiving the upload; the steps are measured in the handlers. No names
+        or data are logged, only the kind of request and durations."""
+        request.state.steps = []
+        start = time.perf_counter()
+        response = await call_next(request)
+        steps = [("total", time.perf_counter() - start), *request.state.steps]
+        response.headers["Server-Timing"] = ", ".join(f"{name};dur={sec * 1000:.0f}" for name, sec in steps)
+        kind = "upload" if request.url.path.endswith(("/analyses", "/sample")) else \
+               "page" if "/a/" in request.url.path else None
+        if kind:
+            log.info("timing %s %s", kind, " ".join(f"{name}={sec:.2f}s" for name, sec in steps))
+        return response
+
+    @contextlib.contextmanager
+    def step(request, name):
+        start = time.perf_counter()
+        yield
+        request.state.steps.append((name, time.perf_counter() - start))
     # In production Caddy serves /static from the built site; this is for running locally.
     app.mount("/static", StaticFiles(directory=ROOT / "website" / "static"), name="static")
 
@@ -66,8 +92,10 @@ def create_app(store: AnalysisStore, base: str = BASE, max_reads: int = MAX_CONC
         if not reads.acquire(blocking=False):
             return upload_page(request, t("error.busy"), status=503)
         try:
-            loaded, name = read()
-            analysis = store.create(loaded.df, name, loaded.encoding, loaded.separator)
+            with step(request, "read_csv"):
+                loaded, name = read()
+            analysis = store.create(loaded.df, name, loaded.encoding, loaded.separator,
+                                    timings=request.state.steps)
         except CSVLoadError as e:
             return upload_page(request, t("error.unreadable", reason=str(e)), status=422)
         finally:
@@ -96,10 +124,14 @@ def create_app(store: AnalysisStore, base: str = BASE, max_reads: int = MAX_CONC
 
     @app.get(f"{base}/a/{{analysis_id}}", response_class=HTMLResponse)
     def analysis_page(request: Request, analysis_id: str):
-        analysis = store.get(analysis_id)
+        with step(request, "load"):
+            analysis = store.get(analysis_id)
         if analysis is None:
             return page(request, "expired.html", status=404)
-        return page(request, "analysis.html", **page_context(analysis, t))
+        with step(request, "summary_quality"):
+            context = page_context(analysis, t)
+        with step(request, "render"):
+            return page(request, "analysis.html", **context)
 
     @app.get(f"{base}/healthz")
     def health():

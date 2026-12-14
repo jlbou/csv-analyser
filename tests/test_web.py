@@ -179,3 +179,16 @@ def test_the_page_escapes_names_from_the_file(client):
     response = client.post("/beta/analyses", files={"file": ("<img src=x>.csv", evil, "text/csv")})
     page = client.get(response.headers["location"]).text
     assert "<script>alert(1)</script>" not in page and "<img src=x>" not in page
+
+
+def test_each_step_is_timed_without_logging_names(client, caplog):
+    import logging
+    caplog.set_level(logging.INFO, logger="uvicorn.error")
+    response = client.post("/beta/analyses", files={"file": ("secret-name.csv", CSV, "text/csv")})
+    assert "read_csv;dur=" in response.headers["Server-Timing"]
+    page = client.get(response.headers["location"])
+    assert "summary_quality;dur=" in page.headers["Server-Timing"]
+    lines = [r.getMessage() for r in caplog.records if r.getMessage().startswith("timing")]
+    assert any(line.startswith("timing upload total=") for line in lines)
+    assert any(line.startswith("timing page total=") for line in lines)
+    assert not any("secret-name" in line or "Vigo" in line for line in lines)
