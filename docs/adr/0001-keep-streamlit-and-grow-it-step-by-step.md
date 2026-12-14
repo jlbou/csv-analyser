@@ -1,7 +1,7 @@
 # ADR-0001: Keep Streamlit and grow it step by step instead of rewriting the frontend
 
 **Date**: 2026-12-12
-**Status**: accepted (step 3 amended by [ADR-0002](0002-host-the-container-on-a-vps-instead-of-cloud-run.md))
+**Status**: superseded by [ADR-0003](0003-replace-streamlit-with-server-rendered-pages.md) (its three steps are done; step 3 amended by [ADR-0002](0002-host-the-container-on-a-vps-instead-of-cloud-run.md))
 **Deciders**: Joel León (jlbou)
 
 ## Context
