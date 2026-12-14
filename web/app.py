@@ -5,15 +5,20 @@ what it must do before it takes over. Run:
 
     ANALYSES_DIR=/analyses uvicorn --factory web.app:make_app --host 0.0.0.0 --port 8082
 
-Endpoints are plain `def`: FastAPI runs them in a thread pool, so slow pandas work
-never blocks the server's event loop. A semaphore caps how many files are read at once.
+An upload is kept as it arrives and processed in a background thread (web/store.py), so
+the visitor sees the page at once and it fills in as each step finishes (analysis.js).
+Endpoints are plain `def`: FastAPI runs them in a thread pool, so slow pandas work never
+blocks the server's event loop.
 """
 import asyncio
 import contextlib
+import hashlib
 import logging
 import os
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache
 from pathlib import Path
 
 from fastapi import FastAPI, File, Request, UploadFile
@@ -21,12 +26,19 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from utils.loader import CSVLoadError, load_csv
 from web.store import AnalysisStore
 from web.strings import translator
-from web.views import page_context
+from web.views import page_context, progress_context
 
 log = logging.getLogger("uvicorn.error")  # shown by `docker logs`
+
+
+@lru_cache(maxsize=None)
+def asset_url(path: str) -> str:
+    """/static/<path>?v=<content hash>: a new version is a new address, so browsers never
+    keep an old script or stylesheet after a deploy (Caddy lets them cache /static a day)."""
+    digest = hashlib.sha256((ROOT / "website" / "static" / path).read_bytes()).hexdigest()[:10]
+    return f"/static/{path}?v={digest}"
 
 ROOT = Path(__file__).resolve().parents[1]
 ANALYSES_ENV_VAR = "ANALYSES_DIR"
@@ -35,14 +47,18 @@ MAX_UPLOAD_MB = 30
 ALLOWED_SUFFIXES = (".csv", ".tsv", ".txt", ".gz")
 SAMPLE = ROOT / "data" / "clients_purchases.csv"
 MAX_CONCURRENT_READS = 2
+MAX_WAITING = 4  # files that may wait for a free slot; more are turned away
 PURGE_EVERY = 60  # seconds
 
 
-def create_app(store: AnalysisStore, base: str = BASE, max_reads: int = MAX_CONCURRENT_READS) -> FastAPI:
-    reads = threading.BoundedSemaphore(max_reads)
+def create_app(store: AnalysisStore, base: str = BASE, max_reads: int = MAX_CONCURRENT_READS,
+               max_waiting: int = MAX_WAITING) -> FastAPI:
+    # Files are processed in the background, at most max_reads at once; a few more may wait.
+    workers = ThreadPoolExecutor(max_workers=max(max_reads, 1), thread_name_prefix="analysis")
+    slots = threading.BoundedSemaphore(max_reads + max_waiting) if max_reads else None
     t = translator("en")
     templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
-    templates.env.globals.update(t=t, base=base, max_mb=MAX_UPLOAD_MB)
+    templates.env.globals.update(t=t, base=base, max_mb=MAX_UPLOAD_MB, asset=asset_url)
 
     @contextlib.asynccontextmanager
     async def lifespan(_app):
@@ -54,35 +70,26 @@ def create_app(store: AnalysisStore, base: str = BASE, max_reads: int = MAX_CONC
         task = asyncio.create_task(purge_forever())
         yield
         task.cancel()
+        workers.shutdown(wait=False, cancel_futures=True)
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
-
-    @app.middleware("http")
-    async def timing(request: Request, call_next):
-        """How long each step takes, in the log and in the Server-Timing header (browser dev tools).
-        "total" includes receiving the upload; the steps are measured in the handlers. No names
-        or data are logged, only the kind of request and durations."""
-        request.state.steps = []
-        start = time.perf_counter()
-        response = await call_next(request)
-        steps = [("total", time.perf_counter() - start), *request.state.steps]
-        response.headers["Server-Timing"] = ", ".join(f"{name};dur={sec * 1000:.0f}" for name, sec in steps)
-        kind = "upload" if request.url.path.endswith(("/analyses", "/sample")) else \
-               "page" if "/a/" in request.url.path else None
-        if kind:
-            log.info("timing %s %s", kind, " ".join(f"{name}={sec:.2f}s" for name, sec in steps))
-        return response
-
-    @contextlib.contextmanager
-    def step(request, name):
-        start = time.perf_counter()
-        yield
-        request.state.steps.append((name, time.perf_counter() - start))
     # In production Caddy serves /static from the built site; this is for running locally.
     app.mount("/static", StaticFiles(directory=ROOT / "website" / "static"), name="static")
 
-    def page(request, name, status=200, **context):
-        return templates.TemplateResponse(request, name, context, status_code=status)
+    @app.middleware("http")
+    async def timing(request: Request, call_next):
+        """How long each request takes, in the Server-Timing header (browser dev tools) and,
+        for uploads, in the log. No names or data are logged, only durations."""
+        start = time.perf_counter()
+        response = await call_next(request)
+        total = time.perf_counter() - start
+        response.headers["Server-Timing"] = f"total;dur={total * 1000:.0f}"
+        if request.url.path.endswith(("/analyses", "/sample")):
+            log.info("timing upload total=%.2fs", total)
+        return response
+
+    def page(request, template, code=200, **context):
+        return templates.TemplateResponse(request, template, context, status_code=code)
 
     def wants_json(request):
         # The upload page's script compresses the file and sends it with fetch().
@@ -91,22 +98,27 @@ def create_app(store: AnalysisStore, base: str = BASE, max_reads: int = MAX_CONC
     def upload_page(request, error=None, status=200):
         if error and wants_json(request):
             return JSONResponse({"message": error}, status_code=status)
-        return page(request, "upload.html", status=status, error=error)
+        return page(request, "upload.html", code=status, error=error)
 
-    def analyse(request, read):
-        """Read a file (under the concurrency cap), store it and go to its page."""
-        if not reads.acquire(blocking=False):
+    def run(analysis_id):
+        try:
+            timings = []
+            store.process(analysis_id, timings)
+            log.info("timing process %s", " ".join(f"{name}={sec:.2f}s" for name, sec in timings))
+        finally:
+            slots.release()
+
+    def start(request, content, name):
+        """Keep the file, process it in the background and go to its page straight away."""
+        if slots is None or not slots.acquire(blocking=False):
             return upload_page(request, t("error.busy"), status=503)
         try:
-            with step(request, "read_csv"):
-                loaded, name = read()
-            analysis = store.create(loaded.df, name, loaded.encoding, loaded.separator,
-                                    timings=request.state.steps)
-        except CSVLoadError as e:
-            return upload_page(request, t("error.unreadable", reason=str(e)), status=422)
-        finally:
-            reads.release()
-        location = f"{base}/a/{analysis.id}"
+            analysis_id = store.add_upload(content, name)
+        except BaseException:
+            slots.release()
+            raise
+        workers.submit(run, analysis_id)
+        location = f"{base}/a/{analysis_id}"
         if wants_json(request):
             return JSONResponse({"location": location})
         return RedirectResponse(location, status_code=303)
@@ -124,23 +136,45 @@ def create_app(store: AnalysisStore, base: str = BASE, max_reads: int = MAX_CONC
         content = file.file.read(MAX_UPLOAD_MB * 1024 * 1024 + 1)
         if len(content) > MAX_UPLOAD_MB * 1024 * 1024:
             return upload_page(request, t("error.too_big", mb=MAX_UPLOAD_MB), status=413)
+        if not content:
+            return upload_page(request, t("error.unreadable", reason="The file is empty."), status=422)
         name = file.filename.replace("\\", "/").rsplit("/", 1)[-1][:200]
-        return analyse(request, lambda: (load_csv(content), name))
+        return start(request, content, name)
 
     @app.post(f"{base}/sample")
     def sample(request: Request):
-        return analyse(request, lambda: (load_csv(SAMPLE), SAMPLE.name))
+        return start(request, SAMPLE.read_bytes(), SAMPLE.name)
+
+    def body(request, analysis_id):
+        """What the analysis page shows now: finished, still working, or failed."""
+        progress = store.progress(analysis_id)
+        if progress is None:
+            return None, None
+        if progress.status == "done":
+            analysis = store.get(analysis_id)
+            if analysis is not None:
+                return "done", page_context(analysis, t)
+        return progress.status, progress_context(progress, t)
 
     @app.get(f"{base}/a/{{analysis_id}}", response_class=HTMLResponse)
     def analysis_page(request: Request, analysis_id: str):
-        with step(request, "load"):
-            analysis = store.get(analysis_id)
-        if analysis is None:
-            return page(request, "expired.html", status=404)
-        with step(request, "summary_quality"):
-            context = page_context(analysis, t)
-        with step(request, "render"):
-            return page(request, "analysis.html", **context)
+        status, context = body(request, analysis_id)
+        if status is None:
+            return page(request, "expired.html", code=404)
+        return page(request, "analysis.html", code=422 if status == "error" else 200, **context)
+
+    @app.get(f"{base}/a/{{analysis_id}}/part", response_class=HTMLResponse)
+    def analysis_part(request: Request, analysis_id: str):
+        """The page's content alone, asked for every second by analysis.js while it is being made."""
+        status, context = body(request, analysis_id)
+        if status is None:
+            response = page(request, "expired_part.html", code=404)
+            status = "expired"
+        else:
+            response = page(request, "_analysis_body.html", **context)
+        response.headers["X-Analysis-Status"] = status
+        response.headers["Cache-Control"] = "no-store"
+        return response
 
     @app.get(f"{base}/healthz")
     def health():

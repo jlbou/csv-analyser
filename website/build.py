@@ -7,6 +7,7 @@ assets. Everything is plain files: crawlers and AI assistants get the full text 
 running JavaScript.
 """
 import argparse
+import hashlib
 import json
 import os
 import shutil
@@ -83,10 +84,18 @@ def robots(site_url: str) -> str:
     return f"User-agent: *\nDisallow: /app/\nDisallow: /upload\n\nSitemap: {site_url}/sitemap.xml\n"
 
 
+def asset_url(path: str) -> str:
+    """/static/<path>?v=<content hash>: a new version is a new address, so browsers never keep
+    an old script or stylesheet after a deploy (Caddy lets them cache /static for a day)."""
+    digest = hashlib.sha256((HERE / "static" / path).read_bytes()).hexdigest()[:10]
+    return f"/static/{path}?v={digest}"
+
+
 def build(out: Path, site_url: str = SITE_URL, today: date | None = None) -> list[Path]:
     today = today or date.today()
     env = Environment(loader=FileSystemLoader(HERE / "templates"),
                       autoescape=select_autoescape(["html"]), trim_blocks=True, lstrip_blocks=True)
+    env.globals["asset"] = asset_url
     context = {"c": content, "site_url": site_url, "year": today.year,
                "structured_data": structured_data(site_url)}
 

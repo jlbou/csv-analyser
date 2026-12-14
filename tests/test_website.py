@@ -93,7 +93,7 @@ def test_no_resource_is_loaded_from_another_site(site, home):
             url = attrs.get(attr)
             if url and attrs.get("rel") != "canonical":
                 assert url.startswith("/"), url
-                assert (site / url.lstrip("/")).exists(), url
+                assert (site / url.split("?")[0].lstrip("/")).exists(), url
     css = (site / "static" / "style.css").read_text(encoding="utf-8")
     for url in re.findall(r'url\("?([^")]+)"?\)', css):
         assert url.startswith("/static/") and (site / url.lstrip("/")).exists(), url
@@ -150,3 +150,12 @@ def test_shared_links_show_a_picture(site, home):
     width, height = int.from_bytes(png[16:20], "big"), int.from_bytes(png[20:24], "big")
     assert (width, height) == (1200, 630)
     assert home.find("meta", name="twitter:card")[0]["content"] == "summary_large_image"
+
+
+def test_scripts_and_styles_change_address_when_they_change(home):
+    """Browsers may keep /static for a day: a new version must be a new address."""
+    for tag, attr in (("link", "href"), ("script", "src")):
+        for attrs in home.find(tag):
+            url = attrs.get(attr, "")
+            if url.endswith((".css", ".js")) or "?v=" in url:
+                assert re.search(r"\.(css|js)\?v=[0-9a-f]{10}$", url), url

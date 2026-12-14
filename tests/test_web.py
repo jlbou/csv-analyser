@@ -39,6 +39,18 @@ def client(store):
         yield c
 
 
+def wait_done(client, location, timeout=30):
+    """Ask for the page's content as analysis.js does, until the file is processed."""
+    import time
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        part = client.get(location + "/part")
+        if part.headers["X-Analysis-Status"] in ("done", "error", "expired"):
+            return part
+        time.sleep(0.05)
+    raise AssertionError("not processed in time")
+
+
 def create(store, content=CSV, name="prices.csv"):
     loaded = load_csv(content)
     return store.create(loaded.df, name, loaded.encoding, loaded.separator)
@@ -114,6 +126,7 @@ def test_every_template_key_exists():
         keys |= set(re.findall(r't\("([a-z0-9_.%-]+)"', path.read_text(encoding="utf-8")))
     keys = {k for k in keys if not k.endswith(".")}  # prefixes completed in the template
     keys |= {f"stats.{s}" for s in STAT_ROWS} | {f"type.{t.value}" for t in ColumnType}
+    keys |= {f"progress.{s}" for s in ("queued", "reading", "types", "converting")}
     assert keys and keys <= set(STRINGS["en"])
 
 
@@ -128,6 +141,7 @@ def test_upload_page_is_not_indexed(client):
 def test_uploading_a_file_opens_its_analysis(client):
     response = client.post("/beta/analyses", files={"file": ("prices.csv", CSV, "text/csv")})
     assert response.status_code == 303
+    wait_done(client, response.headers["location"])
     page = client.get(response.headers["location"])
     assert page.status_code == 200
     assert "prices.csv" in page.text and "21 rows, 3 columns" in page.text
@@ -141,6 +155,7 @@ def test_a_compressed_file_works(client):
 
 def test_the_sample_opens_without_uploading(client):
     response = client.post("/beta/sample")
+    wait_done(client, response.headers["location"])
     page = client.get(response.headers["location"])
     assert "clients_purchases.csv" in page.text and "500 rows, 19 columns" in page.text
     assert "<b>rating</b>: 30.0% missing" in page.text
@@ -149,12 +164,19 @@ def test_the_sample_opens_without_uploading(client):
 @pytest.mark.parametrize("files,status,message", [
     ({"file": ("photo.png", b"\x89PNG", "image/png")}, 422, "Only .csv"),
     ({"file": ("empty.csv", b"", "text/csv")}, 422, "This file can"),
-    ({"file": ("bin.csv", b"\x00\x01\x02", "text/csv")}, 422, "This file can"),
     ({}, 422, "No file arrived"),
 ])
 def test_bad_files_get_a_clear_message(client, files, status, message):
     response = client.post("/beta/analyses", files=files or {"other": ("a", b"", "text/plain")})
     assert response.status_code == status and message in response.text
+
+
+def test_a_file_that_cant_be_read_says_why_on_its_page(client):
+    response = client.post("/beta/analyses", files={"file": ("bin.csv", b"a,b\n", "text/csv")})
+    part = wait_done(client, response.headers["location"])
+    assert part.headers["X-Analysis-Status"] == "error"
+    page = client.get(response.headers["location"])
+    assert page.status_code == 422 and "header but no data rows" in page.text
 
 
 def test_a_file_over_the_limit_is_refused(client):
@@ -169,7 +191,7 @@ def test_an_unknown_or_expired_analysis_says_so(client):
 
 
 def test_too_many_files_at_once_are_turned_away(store):
-    with TestClient(create_app(store, max_reads=0), follow_redirects=False) as client:
+    with TestClient(create_app(store, max_reads=0, max_waiting=0), follow_redirects=False) as client:
         response = client.post("/beta/sample")
     assert response.status_code == 503 and "Try again in a minute" in response.text
 
@@ -177,6 +199,7 @@ def test_too_many_files_at_once_are_turned_away(store):
 def test_the_page_escapes_names_from_the_file(client):
     evil = b'<script>alert(1)</script>;b\n1;2\n'
     response = client.post("/beta/analyses", files={"file": ("<img src=x>.csv", evil, "text/csv")})
+    wait_done(client, response.headers["location"])
     page = client.get(response.headers["location"]).text
     assert "<script>alert(1)</script>" not in page and "<img src=x>" not in page
 
@@ -185,25 +208,54 @@ def test_each_step_is_timed_without_logging_names(client, caplog):
     import logging
     caplog.set_level(logging.INFO, logger="uvicorn.error")
     response = client.post("/beta/analyses", files={"file": ("secret-name.csv", CSV, "text/csv")})
-    assert "read_csv;dur=" in response.headers["Server-Timing"]
-    page = client.get(response.headers["location"])
-    assert "summary_quality;dur=" in page.headers["Server-Timing"]
+    assert "total;dur=" in response.headers["Server-Timing"]
+    wait_done(client, response.headers["location"])
     lines = [r.getMessage() for r in caplog.records if r.getMessage().startswith("timing")]
     assert any(line.startswith("timing upload total=") for line in lines)
-    assert any(line.startswith("timing page total=") for line in lines)
+    assert any(line.startswith("timing process read_csv=") and "infer_types=" in line for line in lines)
     assert not any("secret-name" in line or "Vigo" in line for line in lines)
 
 
-def test_the_upload_script_gets_json(client):
-    ok = client.post("/beta/analyses", headers={"X-Upload": "fetch"},
-                     files={"file": ("prices.csv", gzip.compress(CSV), "application/octet-stream")})
-    assert ok.status_code == 200 and ok.json()["location"].startswith("/beta/a/")
-    assert "prices.csv" in client.get(ok.json()["location"]).text
-    bad = client.post("/beta/analyses", headers={"X-Upload": "fetch"}, files={"file": ("a.png", b"x", "image/png")})
-    assert bad.status_code == 422 and bad.json()["message"].startswith("Only .csv")
+# ---------------------------------------------------------------- filling in step by step
+
+def test_the_page_answers_at_once_and_fills_in(store):
+    file_id = store.add_upload(CSV, "prices.csv")
+    first = page_context_of(store, file_id)
+    assert first["status"] == "queued" and first["columns"] == []
+    store.process(file_id)
+    done = store.progress(file_id)
+    assert done.status == "done" and done.rows == 21 and done.columns == ["city", "price", "when"]
+    assert not (store.root / file_id / "upload.bin").exists()  # the sent file goes once read
 
 
-def test_the_drop_zone_script_compresses_before_sending():
-    script = (SAMPLE.parents[1] / "website" / "static" / "landing.js").read_text(encoding="utf-8")
-    assert 'new CompressionStream("gzip")' in script and '"X-Upload": "fetch"' in script
-    assert "form.submit()" in script  # browsers without fetch still send the form
+def test_known_columns_show_before_the_types(store):
+    from web.views import progress_context
+    from web.store import Progress
+    context = progress_context(Progress("x" * 22, "types", "p.csv", rows=1000, columns=["a", "b"]), translator())
+    assert [c["name"] for c in context["columns"]] == ["a", "b"] and context["rows"] == "1,000"
+    assert [s["state"] for s in context["steps"]] == ["done", "now", "later"]
+
+
+def test_the_part_endpoint_reports_status_and_is_not_cached(client):
+    response = client.post("/beta/sample")
+    part = wait_done(client, response.headers["location"])
+    assert part.headers["X-Analysis-Status"] == "done" and part.headers["Cache-Control"] == "no-store"
+    assert "<html" not in part.text and "Statistics" in part.text
+    gone = client.get("/beta/a/" + "A" * 22 + "/part")
+    assert gone.status_code == 404 and gone.headers["X-Analysis-Status"] == "expired"
+
+
+# ---------------------------------------------------------------- long lists fold away
+
+def test_long_lists_fold_away(client):
+    wide = ",".join(f"c{i}" for i in range(30)) + "\n" + ",".join("" if i % 2 else "1" for i in range(30)) * 1 + "\n"
+    response = client.post("/beta/analyses", files={"file": ("wide.csv", wide.encode(), "text/csv")})
+    wait_done(client, response.headers["location"])
+    html = client.get(response.headers["location"]).text
+    assert "Show all 30 columns" in html and 'id="column-search"' in html
+    assert re.search(r"Show \d+ more", html)  # 15 empty columns: 3 shown, the rest folded
+
+
+def page_context_of(store, file_id):
+    from web.views import progress_context
+    return progress_context(store.progress(file_id), translator())

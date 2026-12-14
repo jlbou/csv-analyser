@@ -1,5 +1,5 @@
 {% extends "base_app.html" %}
-{% block head %}<script src="/static/landing.js" defer></script>{% endblock %}
+{% block head %}<script src="{{ asset('landing.js') }}" defer></script>{% endblock %}
 {% block main %}
 <section class="narrow section-tight">
   <h1 class="h1-small">{{ t("upload.heading") }}</h1>

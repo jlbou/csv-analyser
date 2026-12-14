@@ -4,9 +4,15 @@ Each page of the new analyzer is a separate request, so the uploaded data must w
 somewhere between them. It waits here, in a folder that is a memory-only mount (tmpfs)
 on the server, and is deleted IDLE_TTL after the last time it was used.
 
+An upload is stored as it arrives and processed afterwards, step by step, so the page can
+show what is ready (column names, then types, then the rest) instead of a long wait:
+
+    queued -> reading -> types -> converting -> done          (or -> error)
+
+    <root>/<id>/upload.bin      the file as sent (deleted once read)
     <root>/<id>/raw.parquet     the file as read: every value still text
     <root>/<id>/typed.parquet   the same data converted to the chosen column types
-    <root>/<id>/meta.json       file name, encoding, separator, types, failed conversions
+    <root>/<id>/meta.json       status, file name, encoding, separator, types, failures
 """
 import json
 import re
@@ -18,10 +24,12 @@ from pathlib import Path
 
 import pandas as pd
 
+from utils.loader import CSVLoadError, load_csv
 from utils.types import ColumnType, apply_types, infer_column_types
 
 IDLE_TTL = 30 * 60  # seconds after the last click
 _ID = re.compile(r"^[A-Za-z0-9_-]{22}$")  # secrets.token_urlsafe(16)
+STEPS = ("queued", "reading", "types", "converting", "done")
 
 
 @dataclass
@@ -35,6 +43,18 @@ class Analysis:
     df: pd.DataFrame = field(repr=False)
 
 
+@dataclass
+class Progress:
+    """What is known about an analysis that isn't finished yet."""
+    id: str
+    status: str
+    name: str
+    rows: int | None = None
+    columns: list[str] | None = None
+    types: dict[str, ColumnType] | None = None
+    error: str | None = None
+
+
 class AnalysisStore:
     def __init__(self, root: str | Path, ttl: float = IDLE_TTL, clock=time.time):
         self.root = Path(root)
@@ -43,49 +63,89 @@ class AnalysisStore:
         self.root.mkdir(parents=True, exist_ok=True)
 
     # ------------------------------------------------------------------ create
-    def create(self, raw: pd.DataFrame, name: str, encoding: str, separator: str,
-               timings: list | None = None) -> Analysis:
-        """Store a file read by utils.loader (all text), with its detected types.
-
-        timings, if given, receives (step, seconds) pairs: where the time goes on a slow server.
-        """
-        timings = timings if timings is not None else []
-        clock = time.perf_counter
-        start = clock()
-        types = infer_column_types(raw)
-        timings.append(("infer_types", clock() - start))
+    def add_upload(self, content: bytes, name: str) -> str:
+        """Keep an uploaded file until process() reads it. Returns the analysis id."""
         analysis_id = secrets.token_urlsafe(16)
         folder = self.root / analysis_id
         folder.mkdir()
         try:
-            start = clock()
-            raw.to_parquet(folder / "raw.parquet", index=False)
-            timings.append(("write_raw", clock() - start))
-            start = clock()
-            df, failed = apply_types(raw, types)
-            timings.append(("apply_types", clock() - start))
-            start = clock()
-            df.to_parquet(folder / "typed.parquet", index=False)
-            timings.append(("write_typed", clock() - start))
-            self._write_meta(folder, {"name": name, "encoding": encoding, "separator": separator,
-                                      "types": {c: t.value for c, t in types.items()}, "failed": failed})
+            (folder / "upload.bin").write_bytes(content)
+            self._write_meta(folder, {"status": "queued", "name": name})
         except BaseException:
             shutil.rmtree(folder, ignore_errors=True)
             raise
+        return analysis_id
+
+    def process(self, analysis_id: str, timings: list | None = None) -> None:
+        """Read, type and convert an upload, saving each step as it is done.
+
+        Errors in the file end as status "error" with a message for the visitor.
+        timings, if given, receives (step, seconds) pairs.
+        """
+        timings = timings if timings is not None else []
+        folder = self.root / analysis_id
+        meta = self._read_meta(folder)
+        clock = time.perf_counter
+        try:
+            self._set(folder, meta, status="reading")
+            start = clock()
+            loaded = load_csv((folder / "upload.bin").read_bytes())
+            timings.append(("read_csv", clock() - start))
+            raw = loaded.df
+            raw.to_parquet(folder / "raw.parquet", index=False)
+            (folder / "upload.bin").unlink(missing_ok=True)
+            self._set(folder, meta, status="types", encoding=loaded.encoding, separator=loaded.separator,
+                      rows=len(raw), columns=[str(c) for c in raw.columns])
+
+            start = clock()
+            types = infer_column_types(raw)
+            timings.append(("infer_types", clock() - start))
+            self._set(folder, meta, status="converting", types={c: t.value for c, t in types.items()})
+
+            start = clock()
+            df, failed = apply_types(raw, types)
+            timings.append(("apply_types", clock() - start))
+            df.to_parquet(folder / "typed.parquet", index=False)
+            self._set(folder, meta, status="done", failed=failed)
+        except CSVLoadError as e:
+            (folder / "upload.bin").unlink(missing_ok=True)
+            self._set(folder, meta, status="error", error=str(e))
+        except FileNotFoundError:
+            pass  # purged or deleted while it waited
+
+    def create(self, raw: pd.DataFrame, name: str, encoding: str, separator: str) -> Analysis:
+        """Store an already-read file in one go (tests, and callers that don't need progress)."""
+        analysis_id = secrets.token_urlsafe(16)
+        folder = self.root / analysis_id
+        folder.mkdir()
+        types = infer_column_types(raw)
+        raw.to_parquet(folder / "raw.parquet", index=False)
+        df, failed = apply_types(raw, types)
+        df.to_parquet(folder / "typed.parquet", index=False)
+        self._write_meta(folder, {"status": "done", "name": name, "encoding": encoding, "separator": separator,
+                                  "rows": len(raw), "columns": [str(c) for c in raw.columns],
+                                  "types": {c: t.value for c, t in types.items()}, "failed": failed})
         return Analysis(analysis_id, name, encoding, separator, types, failed, df)
 
     # ------------------------------------------------------------------ read
-    def get(self, analysis_id: str) -> Analysis | None:
-        """The analysis, or None if the id is unknown or it expired. Each read counts as a click."""
-        folder = self._folder(analysis_id)
+    def progress(self, analysis_id: str) -> Progress | None:
+        """Where an analysis is. None if the id is unknown or it expired. Counts as a click."""
+        folder = self._live_folder(analysis_id)
         if folder is None:
             return None
-        meta_path = folder / "meta.json"
-        if self.clock() - meta_path.stat().st_mtime > self.ttl:
-            shutil.rmtree(folder, ignore_errors=True)
+        meta = self._read_meta(folder)
+        types = meta.get("types")
+        return Progress(analysis_id, meta["status"], meta["name"], meta.get("rows"), meta.get("columns"),
+                        {c: ColumnType(t) for c, t in types.items()} if types else None, meta.get("error"))
+
+    def get(self, analysis_id: str) -> Analysis | None:
+        """A finished analysis, or None if it is unknown, expired or not finished."""
+        folder = self._live_folder(analysis_id)
+        if folder is None:
             return None
-        meta = json.loads(meta_path.read_text(encoding="utf-8"))
-        meta_path.touch()  # the idle time starts again
+        meta = self._read_meta(folder)
+        if meta["status"] != "done":
+            return None
         df = pd.read_parquet(folder / "typed.parquet")
         types = {c: ColumnType(t) for c, t in meta["types"].items()}
         return Analysis(analysis_id, meta["name"], meta["encoding"], meta["separator"],
@@ -93,16 +153,15 @@ class AnalysisStore:
 
     def set_types(self, analysis_id: str, types: dict[str, ColumnType]) -> Analysis | None:
         """Convert the original text again with the types the visitor chose."""
-        folder = self._folder(analysis_id)
-        if folder is None:
+        folder = self._live_folder(analysis_id)
+        if folder is None or self._read_meta(folder)["status"] != "done":
             return None
-        meta = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
+        meta = self._read_meta(folder)
         raw = pd.read_parquet(folder / "raw.parquet")
         types = {c: types.get(c, ColumnType(meta["types"][c])) for c in raw.columns}
         df, failed = apply_types(raw, types)
         df.to_parquet(folder / "typed.parquet", index=False)
-        meta.update(types={c: t.value for c, t in types.items()}, failed=failed)
-        self._write_meta(folder, meta)
+        self._set(folder, meta, types={c: t.value for c, t in types.items()}, failed=failed)
         return Analysis(analysis_id, meta["name"], meta["encoding"], meta["separator"], types, failed, df)
 
     # ------------------------------------------------------------------ clean-up
@@ -125,11 +184,29 @@ class AnalysisStore:
         return sum(p.stat().st_size for p in self.root.rglob("*") if p.is_file())
 
     # ------------------------------------------------------------------ helpers
-    def _folder(self, analysis_id: str) -> Path | None:
+    def _live_folder(self, analysis_id: str) -> Path | None:
+        """The folder of a known, unexpired analysis; reading it restarts the idle time."""
         if not _ID.fullmatch(analysis_id or ""):
             return None
         folder = self.root / analysis_id
-        return folder if (folder / "meta.json").exists() else None
+        meta = folder / "meta.json"
+        try:
+            idle = self.clock() - meta.stat().st_mtime
+        except FileNotFoundError:
+            return None
+        if idle > self.ttl:
+            shutil.rmtree(folder, ignore_errors=True)
+            return None
+        meta.touch()
+        return folder
+
+    @staticmethod
+    def _read_meta(folder: Path) -> dict:
+        return json.loads((folder / "meta.json").read_text(encoding="utf-8"))
+
+    def _set(self, folder: Path, meta: dict, **changes) -> None:
+        meta.update(changes)
+        self._write_meta(folder, meta)
 
     @staticmethod
     def _write_meta(folder: Path, meta: dict) -> None:

@@ -57,3 +57,31 @@
   .sidebar { border-right: 0; border-bottom: 1px solid #C9D6CF; }
   .content { padding: 20px 16px; }
 }
+
+/* Folding lists, column search, progress */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.column-search input { width: 100%; min-height: 44px; margin: 0 0 10px; padding: 8px 12px; font: inherit; font-size: 15px;
+                       border: 1px solid #C9D6CF; border-radius: 6px; background: #FFFFFF; color: #14201A; }
+.column-list li[hidden] { display: none; }
+/* style.css styles the home page's FAQ through bare details/summary rules; undo them here. */
+details.more, details.more:last-of-type { margin-top: 4px; padding: 0; border: 0; }
+details.more > summary { display: block; cursor: pointer; padding: 10px 0; min-height: 44px; box-sizing: border-box; font-size: 14px;
+                         font-weight: 600; color: #0B6B52; list-style: none; }
+details.more > summary::-webkit-details-marker { display: none; }
+details.more > summary::before { content: "+ "; }
+details.more[open] > summary::before { content: "− "; }
+.issues details.more > summary { color: #5E330A; }
+.issues details.more ul { margin-top: 4px; }
+
+.progress { background: #FFFFFF; border: 1px solid #C9D6CF; border-radius: 10px; padding: 24px; }
+.h1-progress { margin: 0 0 16px; font-size: 24px; font-weight: 800; overflow-wrap: anywhere; }
+.steps { margin: 0 0 14px; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; font-size: 16px; }
+.step { display: flex; align-items: center; gap: 10px; color: #55645C; }
+.step::before { content: ""; flex: none; width: 14px; height: 14px; border-radius: 50%; border: 2px solid #C9D6CF; }
+.step-done { color: #14201A; }
+.step-done::before { background: #0B6B52; border-color: #0B6B52; }
+.step-now { color: #14201A; font-weight: 700; }
+.step-now::before { border-color: #0B6B52; border-top-color: transparent; animation: spin 0.9s linear infinite; }
+.col-pending { color: #8FA59A; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .step-now::before { animation: none; border-top-color: #0B6B52; } }

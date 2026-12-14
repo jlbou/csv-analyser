@@ -9,9 +9,12 @@ import pandas as pd
 
 from utils.analysis import get_summary
 from utils.quality import format_number, quality_report
-from web.store import Analysis
+from web.store import STEPS, Analysis, Progress
 
 STAT_ROWS = ["mean", "std", "min", "25%", "50%", "75%", "max"]
+COLUMNS_SHOWN = 12   # the rest of the column list folds away under "Show all"
+ISSUES_SHOWN = 3     # the same for the things to check
+SEARCH_FROM = 20     # with more columns than this, the list gets a search box
 
 
 @dataclass
@@ -41,12 +44,18 @@ def page_context(analysis: Analysis, t) -> dict:
         for column, count in analysis.failed.items() if count
     ]
 
+    columns = [{"name": c, "type": analysis.types[c].value, "type_label": t(f"type.{analysis.types[c].value}")}
+               for c in df.columns]
     return {
+        "status": "done",
         "analysis": analysis,
+        "id": analysis.id,
+        "name": analysis.name,
         "rows": f"{df.shape[0]:,}",
         "columns_count": df.shape[1],
-        "columns": [{"name": c, "type": analysis.types[c].value, "type_label": t(f"type.{analysis.types[c].value}"),
-                     "missing": float(df[c].isna().mean())} for c in df.columns],
+        **_column_lists(columns),
+        "issues_shown": issues[:ISSUES_SHOWN],
+        "issues_more": issues[ISSUES_SHOWN:],
         "metrics": [(t("metrics.rows"), f"{df.shape[0]:,}"), (t("metrics.columns"), f"{df.shape[1]:,}"),
                     (t("metrics.duplicates"), f"{duplicates:,}"), (t("metrics.to_review"), f"{len(quality):,}")],
         "issues": issues,
@@ -68,3 +77,31 @@ def _stats_table(stats: pd.DataFrame | None) -> dict | None:
             values.append("" if value is None or pd.isna(value) else format_number(float(value)))
         rows.append({"column": column, "values": values})
     return {"headers": STAT_ROWS, "rows": rows}
+
+
+def progress_context(progress: Progress, t) -> dict:
+    """The page while the file is still being read: what is known so far, and the steps."""
+    columns = None
+    if progress.columns:
+        columns = [{"name": c,
+                    "type": progress.types[c].value if progress.types else "pending",
+                    "type_label": t(f"type.{progress.types[c].value}") if progress.types else "…"}
+                   for c in progress.columns]
+    reached = STEPS.index(progress.status) if progress.status in STEPS else 0
+    steps = [{"label": t(f"progress.{step}"), "state": "done" if i < reached else "now" if i == reached else "later"}
+             for i, step in enumerate(STEPS[1:-1], start=1)]
+    return {
+        "status": progress.status,
+        "id": progress.id,
+        "name": progress.name,
+        "rows": f"{progress.rows:,}" if progress.rows is not None else None,
+        "columns_count": len(progress.columns) if progress.columns else None,
+        "steps": steps,
+        "error": progress.error,
+        **_column_lists(columns or []),
+    }
+
+
+def _column_lists(columns: list[dict]) -> dict:
+    return {"columns": columns, "columns_shown": columns[:COLUMNS_SHOWN], "columns_more": columns[COLUMNS_SHOWN:],
+            "column_search": len(columns) > SEARCH_FROM}
