@@ -30,7 +30,6 @@ def test_a_dropped_file_is_analyzed_and_deleted(store, tmp_path):
     assert [h.value for h in at.header] == ["prices.csv"]
     assert at.success  # "File loaded..."
     assert list(tmp_path.iterdir()) == []  # taken: nothing waits on the server any more
-    assert not at.query_params.get("file")
 
 
 def test_the_analysis_stays_after_clicking_around(store):
@@ -41,7 +40,22 @@ def test_the_analysis_stays_after_clicking_around(store):
     assert not at.header or at.header[0].value == "Try it yourself"
 
 
-def test_an_expired_or_used_link_says_so(store):
+def test_clicking_around_does_not_lose_the_file(store):
+    at = open_app(store.put(CSV.encode(), "prices.csv"))
+    [b for b in at.button if b.label.startswith("Prepare")][0].click().run()
+    assert not at.warning  # the id is still in the address, but this session already has the file
+
+
+def test_reloading_the_page_explains_that_the_file_is_gone(store):
+    file_id = store.put(CSV.encode(), "prices.csv")
+    open_app(file_id)
+    reloaded = open_app(file_id)  # F5: a new session, same address
+    assert reloaded.warning and "no longer here" in reloaded.warning[0].value
+    assert "](/)" in reloaded.warning[0].value  # a way back to the drop zone
+    assert not reloaded.exception
+
+
+def test_an_unknown_link_says_so(store):
     at = open_app("A" * 22)
     assert at.warning and "no longer here" in at.warning[0].value
     assert not at.exception

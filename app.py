@@ -56,13 +56,18 @@ if "delete" in st.query_params:  # opened from a share link's delete address
     render_delete_page(st.query_params.get("delete", ""), st.query_params.get("key", ""))
     st.stop()
 
-if "file" in st.query_params:  # sent here by the landing page's drop zone
+# Sent here by the landing page's drop zone. The id stays in the address on purpose: it
+# works once, so reloading the page explains that the file is gone instead of silently
+# showing the demo. Reruns of this session (clicks) don't try to take it again.
+file_id = st.query_params.get("file")
+if file_id and st.session_state.get("dropped_id") != file_id:
+    st.session_state["dropped_id"] = file_id
     store = handoff_store()
-    dropped = store.take(st.query_params["file"]) if store else None
-    st.query_params.clear()  # the id works once; don't leave it in the address bar
+    dropped = store.take(file_id) if store else None
     if dropped:
         st.session_state["dropped"] = dropped
     else:
+        st.session_state.pop("dropped", None)
         st.session_state["dropped_missing"] = True
 
 st.title("CSV Analyzer") # Title
@@ -75,13 +80,15 @@ if "dropped" in st.session_state:
                "[Privacy](https://csv.jlbou.dev/privacy)")
     if st.button("Analyze another file"):
         del st.session_state["dropped"]
+        st.query_params.clear()
         st.rerun()
     analyse_upload(dropped.content, dropped.name)
     st.stop()
 
 if st.session_state.pop("dropped_missing", False):
-    st.warning("That file is no longer here: it was already opened, or more than 5 minutes passed. "
-               "Upload it again below, in “Try it yourself”.")
+    st.warning("This file is no longer here. Files dropped on the home page can be opened once "
+               "(reloading the page opens it again) and are deleted after 5 minutes. "
+               "[Drop it again on the home page](/) or upload it below, in “Try it yourself”.")
 
 demo, user = st.tabs(["Demonstration", "Try it yourself"])
 
