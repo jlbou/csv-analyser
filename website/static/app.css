@@ -99,7 +99,14 @@ details.more[open] > summary::before { content: "− "; }
 .type-select:disabled { cursor: progress; opacity: .6; }
 .column-list li { align-items: center; }
 .apply-types { margin: 10px 0 0; }
-.changed { margin: 0; padding: 10px 14px; border-radius: 8px; background: #E6F2EC; color: #084D3B; font-size: 15px; }
+.change { padding: 10px 14px; border-radius: 8px; font-size: 15px; }
+.change p { margin: 0; }
+.change-ok { background: #E6F2EC; color: #084D3B; }
+.change-lossy { background: #FCEBD8; color: #5E330A; }
+.change-refused { background: #F9E0DC; color: #6B1E12; border-left: 0; }
+.change .link-button { color: inherit; padding: 6px 0 0; min-height: 44px; font-weight: 600; }
+.col-warn { display: inline-block; width: 18px; height: 18px; margin-left: 4px; border-radius: 50%; background: #FCEBD8;
+            color: #8A4B0F; font-size: 12px; font-weight: 800; line-height: 18px; text-align: center; vertical-align: 1px; }
 #analysis.updating .content { opacity: .55; transition: opacity .15s; }
 @media (prefers-reduced-motion: reduce) { #analysis.updating .content { transition: none; } }
 .column-list li:has(.type-select) { padding: 0; }

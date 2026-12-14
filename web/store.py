@@ -45,6 +45,21 @@ class Analysis:
 
 
 @dataclass
+class TypeChange:
+    """What happened to one column whose type the visitor changed."""
+    column: str
+    before: ColumnType
+    after: ColumnType
+    applied: bool       # False: no value could be read as the new type, so nothing changed
+    failed: int         # non-empty values that could not be converted (left empty)
+    filled: int         # non-empty values in the column
+    examples: list[str] = field(default_factory=list)  # a few of the values that failed
+
+
+MAX_EXAMPLES = 3
+
+
+@dataclass
 class Progress:
     """What is known about an analysis that isn't finished yet."""
     id: str
@@ -153,11 +168,13 @@ class AnalysisStore:
         return Analysis(analysis_id, meta["name"], meta["encoding"], meta["separator"],
                         types, meta["failed"], df)
 
-    def set_types(self, analysis_id: str, types: dict[str, ColumnType]) -> Analysis | None:
+    def set_types(self, analysis_id: str, types: dict[str, ColumnType]) -> tuple[Analysis, list[TypeChange]] | None:
         """Convert the original text again for the columns whose type the visitor changed.
 
         Only those columns are read and converted: on a slow server, redoing all of them
-        would take seconds for a change to one. Changes are applied one at a time.
+        would take seconds for a change to one. A change that would empty a column (not a
+        single value can be read as the new type) is not applied. Changes are applied one
+        at a time. Returns the analysis and what happened to each changed column.
         """
         with self._lock:
             folder = self._live_folder(analysis_id)
@@ -170,17 +187,31 @@ class AnalysisStore:
             changed = {c: t for c, t in types.items() if c in current and current[c] is not t}
             df = pd.read_parquet(folder / "typed.parquet")
             failed = dict(meta["failed"])
+            report = []
             if changed:
                 raw = pd.read_parquet(folder / "raw.parquet", columns=list(changed))
                 converted, newly_failed = apply_types(raw, changed)
-                for column in changed:
-                    df[column] = converted[column]
-                    failed.pop(column, None)
-                failed.update(newly_failed)
-                df.to_parquet(folder / "typed.parquet", index=False)
-                current.update(changed)
-                self._set(folder, meta, types={c: t.value for c, t in current.items()}, failed=failed)
-            return Analysis(analysis_id, meta["name"], meta["encoding"], meta["separator"], current, failed, df)
+                for column, new_type in changed.items():
+                    text = raw[column].astype("string").str.strip()
+                    filled_mask = text.notna() & (text != "")
+                    lost_mask = filled_mask & converted[column].isna()
+                    change = TypeChange(column, current[column], new_type, applied=True,
+                                        failed=int(lost_mask.sum()), filled=int(filled_mask.sum()),
+                                        examples=[str(v) for v in text[lost_mask].unique()[:MAX_EXAMPLES]])
+                    if change.failed and change.failed == change.filled:
+                        change.applied = False  # it would only empty the column
+                    else:
+                        df[column] = converted[column]
+                        failed.pop(column, None)
+                        if column in newly_failed:
+                            failed[column] = newly_failed[column]
+                        current[column] = new_type
+                    report.append(change)
+                if any(change.applied for change in report):
+                    df.to_parquet(folder / "typed.parquet", index=False)
+                    self._set(folder, meta, types={c: t.value for c, t in current.items()}, failed=failed)
+            analysis = Analysis(analysis_id, meta["name"], meta["encoding"], meta["separator"], current, failed, df)
+            return analysis, report
 
     # ------------------------------------------------------------------ clean-up
     def purge(self) -> int:

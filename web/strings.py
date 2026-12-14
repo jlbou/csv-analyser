@@ -48,6 +48,12 @@ STRINGS = {
         "columns.type_of": "Type of {name}",
         "columns.apply": "Apply the types",
         "columns.changed": "{name} is now read as a {type}.",
+        "columns.lossy": "Some values could not be read as this type",
+        "change.refused": "{name} can't be read as a {type}: none of its values is one, for example {examples}. "
+                          "It stays a {before}.",
+        "change.lossy": "{name} is now read as a {type}, but {failed} of its {filled} values ({share}) aren't, "
+                        "and were left empty, for example {examples}.",
+        "change.undo": "Undo: read it as a {type} again",
         "error.bad_type": "That type change couldn't be applied. Reload the page and try again.",
         "columns.show_all": "Show all {count} columns",
         "columns.search": "Find a column",

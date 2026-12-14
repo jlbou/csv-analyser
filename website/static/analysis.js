@@ -83,6 +83,21 @@
   }
 
   // ------------------------------------------------------------ column types
+  function sendTypes(action, data, focusName) {
+    refocus = focusName;
+    root.querySelectorAll(".type-select").forEach(function (s) { s.disabled = true; });
+    root.classList.add("updating");
+    fetch(action, { method: "POST", body: data, headers: { "X-Requested-With": "fetch" } })
+      .then(function (response) {
+        if (!response.ok) throw response;
+        return response.text().then(function (html) {
+          replaceBody(html, response.headers.get("X-Analysis-Status") || "done");
+        });
+      })
+      .catch(function () { window.location.reload(); })  // show the page as the server has it
+      .then(function () { root.classList.remove("updating"); });
+  }
+
   function wireTypes() {
     var form = document.getElementById("types-form");
     if (!form) return;
@@ -90,18 +105,15 @@
       select.addEventListener("change", function () {
         var data = new FormData();
         data.append(select.name, select.value);
-        refocus = select.name;
-        root.querySelectorAll(".type-select").forEach(function (s) { s.disabled = true; });
-        root.classList.add("updating");
-        fetch(form.action, { method: "POST", body: data, headers: { "X-Requested-With": "fetch" } })
-          .then(function (response) {
-            if (!response.ok) throw response;
-            return response.text().then(function (html) {
-              replaceBody(html, response.headers.get("X-Analysis-Status") || "done");
-            });
-          })
-          .catch(function () { window.location.reload(); })  // show the page as the server has it
-          .then(function () { root.classList.remove("updating"); });
+        sendTypes(form.action, data, select.name);
+      });
+    });
+    // "Undo" after a change that lost values: the same request, with the previous type.
+    root.querySelectorAll("form.types-undo").forEach(function (undo) {
+      undo.addEventListener("submit", function (event) {
+        event.preventDefault();
+        var field = undo.querySelector("input[type=hidden]");
+        sendTypes(undo.action, new FormData(undo), field && field.name);
       });
     });
   }

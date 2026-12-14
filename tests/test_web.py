@@ -69,9 +69,9 @@ def test_an_analysis_survives_between_requests(store):
 
 def test_changing_a_type_converts_the_original_text_again(store):
     created = create(store)
-    changed = store.set_types(created.id, {"price": ColumnType.CATEGORICAL})
+    changed, _ = store.set_types(created.id, {"price": ColumnType.CATEGORICAL})
     assert changed.df["price"].tolist()[:2] == ["10,5", "11,5"]
-    back = store.set_types(created.id, {"price": ColumnType.NUMERIC})
+    back, _ = store.set_types(created.id, {"price": ColumnType.NUMERIC})
     assert back.df["price"].tolist()[:2] == [10.5, 11.5]
     assert store.get(created.id).types["price"] is ColumnType.NUMERIC
 
@@ -302,7 +302,8 @@ def test_changing_a_type_sends_back_the_new_content(client):
     assert "<html" not in response.text and "price is now read as a category." in response.text
     assert "could not be read as a number" not in response.text  # as text, nothing fails
     back = client.post(location + "/types", data={"col1": "numeric"}, headers={"X-Requested-With": "fetch"})
-    assert "could not be read as a number" in back.text
+    assert "price is now read as a number, but 1 of its 21 values (4.8%) aren" in back.text
+    assert "for example “x”" in back.text and 'name="col1" value="categorical"' in back.text  # the undo
 
 
 def test_without_the_script_the_whole_list_is_sent_and_the_page_reloads(client):
@@ -330,6 +331,24 @@ def test_only_the_changed_column_is_converted_again(store, monkeypatch):
     seen = []
     real = module.apply_types
     monkeypatch.setattr(module, "apply_types", lambda raw, types: (seen.append(list(raw.columns)), real(raw, types))[1])
-    changed = store.set_types(created.id, {"city": ColumnType.TEXT, "price": ColumnType.NUMERIC})
+    changed, report = store.set_types(created.id, {"city": ColumnType.TEXT, "price": ColumnType.NUMERIC})
     assert seen == [["city"]]  # price already was a number
+    assert [c.column for c in report] == ["city"] and report[0].applied
     assert changed.types["city"] is ColumnType.TEXT and changed.df["price"].tolist()[:2] == [10.5, 11.5]
+
+
+
+def test_a_change_that_would_empty_a_column_is_refused(client, store):
+    location = done_analysis(client)
+    response = client.post(location + "/types", data={"col0": "numeric"}, headers={"X-Requested-With": "fetch"})
+    assert "city can’t be read as a number" in response.text.replace("&#39;", "’").replace("'", "’")
+    assert "for example “Lugo”, “Vigo”" in response.text or "for example “Vigo”, “Lugo”" in response.text
+    assert '<option value="categorical" selected>' in response.text  # still a category
+    analysis_id = location.rsplit("/", 1)[1]
+    assert store.get(analysis_id).types["city"] is ColumnType.CATEGORICAL
+
+
+def test_a_lossy_column_is_marked_in_the_list(client):
+    location = done_analysis(client)
+    html = client.get(location).text
+    assert html.count('class="col-warn"') == 1  # price: one value is not a number

@@ -1,6 +1,6 @@
 {# The analysis page's content. analysis.js asks for it again while the file is processed. #}
 {% macro column_item(c) %}
-<span class="col-name" id="col-name-{{ c.index }}">{{ c.name }}</span>
+<span class="col-name" id="col-name-{{ c.index }}">{{ c.name }}{% if c.lossy %} <span class="col-warn" title="{{ t('columns.lossy') }}" aria-label="{{ t('columns.lossy') }}">!</span>{% endif %}</span>
 {% if status == "done" %}
 <select class="type-select col-{{ c.type }}" name="col{{ c.index }}" form="types-form" aria-labelledby="col-name-{{ c.index }}" title="{{ t('columns.type_of', name=c.name) }}">
   {% for value, label in type_options %}<option value="{{ value }}"{% if value == c.type %} selected{% endif %}>{{ label }}</option>{% endfor %}
@@ -67,7 +67,17 @@
     </section>
   {% else %}
     <p class="detected">{{ t("analysis.detected", separator=separator, encoding=analysis.encoding) }}</p>
-    {% if changed %}<p class="changed" role="status">{{ changed }}</p>{% endif %}
+    {% if changed %}
+    <div class="change change-{{ changed.kind }}" role="{{ 'alert' if changed.kind != 'ok' else 'status' }}">
+      <p>{{ changed.text }}</p>
+      {% if changed.kind == "lossy" %}
+      <form class="types-undo" method="post" action="{{ base }}/a/{{ id }}/types">
+        <input type="hidden" name="col{{ changed.index }}" value="{{ changed.undo_type }}">
+        <button class="link-button" type="submit">{{ changed.undo }}</button>
+      </form>
+      {% endif %}
+    </div>
+    {% endif %}
 
     {% for message in failed %}
     <p class="notice">{{ message }}</p>

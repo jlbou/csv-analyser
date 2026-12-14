@@ -10,7 +10,7 @@ import pandas as pd
 from utils.analysis import get_summary, guess_focus
 from utils.quality import format_number, quality_report
 from utils.types import ColumnType
-from web.store import STEPS, Analysis, Progress
+from web.store import STEPS, Analysis, Progress, TypeChange
 
 STAT_ROWS = ["mean", "std", "min", "25%", "50%", "75%", "max"]
 COLUMNS_SHOWN = 12   # the rest of the column list folds away under "Show all"
@@ -32,7 +32,24 @@ def type_options(t) -> list[tuple[str, str]]:
     return [(ct.value, t(f"type.{ct.value}")) for ct in ColumnType]
 
 
-def page_context(analysis: Analysis, t, changed: str | None = None) -> dict:
+def change_message(change: TypeChange, analysis: Analysis, t) -> dict:
+    """What to tell the visitor after a type change: done, done with losses, or refused."""
+    before, after = t(f"type.{change.before.value}"), t(f"type.{change.after.value}")
+    examples = ", ".join(f"“{e}”" for e in change.examples)
+    if not change.applied:
+        return {"kind": "refused", "column": change.column,
+                "text": t("change.refused", name=change.column, type=after, examples=examples, before=before)}
+    if change.failed:
+        share = change.failed / change.filled if change.filled else 0
+        return {"kind": "lossy", "column": change.column,
+                "index": list(analysis.df.columns).index(change.column), "undo_type": change.before.value,
+                "text": t("change.lossy", name=change.column, type=after, failed=f"{change.failed:,}",
+                          filled=f"{change.filled:,}", share=f"{share:.1%}", examples=examples),
+                "undo": t("change.undo", type=before)}
+    return {"kind": "ok", "column": change.column, "text": t("columns.changed", name=change.column, type=after)}
+
+
+def page_context(analysis: Analysis, t, changed: dict | None = None) -> dict:
     df = analysis.df
     summary = get_summary(df)
     quality = quality_report(df, analysis.types)
@@ -43,14 +60,17 @@ def page_context(analysis: Analysis, t, changed: str | None = None) -> dict:
         issues.append(Issue(None, t("quality.duplicates", count=f"{duplicates:,}")))
     issues += [Issue(row.column, row.issues) for row in quality.itertuples()]
 
+    # A column just changed is explained by the change message, not repeated here.
+    just_changed = changed["column"] if changed else None
     failed = [
         t("failed.one" if count == 1 else "failed.many", count=f"{count:,}", column=column,
           type=t(f"type.{analysis.types[column].value}"))
-        for column, count in analysis.failed.items() if count
+        for column, count in analysis.failed.items() if count and column != just_changed
     ]
 
     columns = [{"index": i, "name": c, "type": analysis.types[c].value,
-                "type_label": t(f"type.{analysis.types[c].value}")} for i, c in enumerate(df.columns)]
+                "type_label": t(f"type.{analysis.types[c].value}"),
+                "lossy": bool(analysis.failed.get(c))} for i, c in enumerate(df.columns)]
     return {
         "status": "done",
         "analysis": analysis,
