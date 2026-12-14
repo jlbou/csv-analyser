@@ -25,7 +25,9 @@ from fastapi import FastAPI, File, Request, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from starlette.concurrency import run_in_threadpool
 
+from utils.types import ColumnType
 from web.store import AnalysisStore
 from web.strings import translator
 from web.views import page_context, progress_context
@@ -173,6 +175,40 @@ def create_app(store: AnalysisStore, base: str = BASE, max_reads: int = MAX_CONC
         else:
             response = page(request, "_analysis_body.html", **context)
         response.headers["X-Analysis-Status"] = status
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    @app.post(f"{base}/a/{{analysis_id}}/types")
+    async def change_types(request: Request, analysis_id: str):
+        """Change column types. The page's script sends one change (col<index>=<type>) and gets
+        the page's content back; without the script, the whole list is sent and the page reloads."""
+        script = request.headers.get("x-requested-with") == "fetch"
+        progress = await run_in_threadpool(store.progress, analysis_id)
+        if progress is None:
+            return page(request, "expired_part.html" if script else "expired.html", code=404)
+        if progress.status != "done" or not progress.columns:
+            return page(request, "expired_part.html" if script else "expired.html", code=409)
+        form = await request.form(max_fields=len(progress.columns) + 5)
+        wanted = {}
+        for key, value in form.items():
+            if not key.startswith("col") or not key[3:].isdigit():
+                continue
+            index = int(key[3:])
+            if index >= len(progress.columns) or value not in ColumnType._value2member_map_:
+                return JSONResponse({"message": t("error.bad_type")}, status_code=422)
+            wanted[progress.columns[index]] = ColumnType(value)
+        before = progress.types or {}
+        analysis = await run_in_threadpool(store.set_types, analysis_id, wanted)
+        if analysis is None:
+            return page(request, "expired_part.html" if script else "expired.html", code=404)
+        if not script:
+            return RedirectResponse(f"{base}/a/{analysis_id}", status_code=303)
+        changes = [c for c, ct in wanted.items() if before.get(c) is not ct]
+        message = (t("columns.changed", name=changes[0], type=t(f"type.{wanted[changes[0]].value}"))
+                   if len(changes) == 1 else None)
+        context = await run_in_threadpool(page_context, analysis, t, message)
+        response = page(request, "_analysis_body.html", **context)
+        response.headers["X-Analysis-Status"] = "done"
         response.headers["Cache-Control"] = "no-store"
         return response
 

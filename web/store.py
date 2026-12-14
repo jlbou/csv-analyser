@@ -18,6 +18,7 @@ import json
 import re
 import secrets
 import shutil
+import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -60,6 +61,7 @@ class AnalysisStore:
         self.root = Path(root)
         self.ttl = ttl
         self.clock = clock
+        self._lock = threading.Lock()
         self.root.mkdir(parents=True, exist_ok=True)
 
     # ------------------------------------------------------------------ create
@@ -152,17 +154,33 @@ class AnalysisStore:
                         types, meta["failed"], df)
 
     def set_types(self, analysis_id: str, types: dict[str, ColumnType]) -> Analysis | None:
-        """Convert the original text again with the types the visitor chose."""
-        folder = self._live_folder(analysis_id)
-        if folder is None or self._read_meta(folder)["status"] != "done":
-            return None
-        meta = self._read_meta(folder)
-        raw = pd.read_parquet(folder / "raw.parquet")
-        types = {c: types.get(c, ColumnType(meta["types"][c])) for c in raw.columns}
-        df, failed = apply_types(raw, types)
-        df.to_parquet(folder / "typed.parquet", index=False)
-        self._set(folder, meta, types={c: t.value for c, t in types.items()}, failed=failed)
-        return Analysis(analysis_id, meta["name"], meta["encoding"], meta["separator"], types, failed, df)
+        """Convert the original text again for the columns whose type the visitor changed.
+
+        Only those columns are read and converted: on a slow server, redoing all of them
+        would take seconds for a change to one. Changes are applied one at a time.
+        """
+        with self._lock:
+            folder = self._live_folder(analysis_id)
+            if folder is None:
+                return None
+            meta = self._read_meta(folder)
+            if meta["status"] != "done":
+                return None
+            current = {c: ColumnType(t) for c, t in meta["types"].items()}
+            changed = {c: t for c, t in types.items() if c in current and current[c] is not t}
+            df = pd.read_parquet(folder / "typed.parquet")
+            failed = dict(meta["failed"])
+            if changed:
+                raw = pd.read_parquet(folder / "raw.parquet", columns=list(changed))
+                converted, newly_failed = apply_types(raw, changed)
+                for column in changed:
+                    df[column] = converted[column]
+                    failed.pop(column, None)
+                failed.update(newly_failed)
+                df.to_parquet(folder / "typed.parquet", index=False)
+                current.update(changed)
+                self._set(folder, meta, types={c: t.value for c, t in current.items()}, failed=failed)
+            return Analysis(analysis_id, meta["name"], meta["encoding"], meta["separator"], current, failed, df)
 
     # ------------------------------------------------------------------ clean-up
     def purge(self) -> int:

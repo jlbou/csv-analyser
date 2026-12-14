@@ -90,3 +90,16 @@ details.more[open] > summary::before { content: "− "; }
 .stats-choose[hidden], .stats tr[hidden] { display: none; }
 .stats-choose select { min-height: 44px; max-width: 100%; padding: 8px 10px; font: inherit; font-weight: 400;
                        color: #14201A; background: #FFFFFF; border: 1px solid #C9D6CF; border-radius: 6px; }
+
+/* Column types you can change */
+.type-select { flex: none; max-width: 52%; min-height: 44px; padding: 2px 4px; font: inherit; font-size: 14px; color: #55645C;
+               background: transparent; border: 1px solid transparent; border-radius: 4px; cursor: pointer; text-align: right; }
+.type-select:hover { border-color: #C9D6CF; background: #FFFFFF; }
+.type-select.col-numeric, .type-select.col-datetime { color: #0B6B52; font-weight: 600; }
+.type-select:disabled { cursor: progress; opacity: .6; }
+.column-list li { align-items: center; }
+.apply-types { margin: 10px 0 0; }
+.changed { margin: 0; padding: 10px 14px; border-radius: 8px; background: #E6F2EC; color: #084D3B; font-size: 15px; }
+#analysis.updating .content { opacity: .55; transition: opacity .15s; }
+@media (prefers-reduced-motion: reduce) { #analysis.updating .content { transition: none; } }
+.column-list li:has(.type-select) { padding: 0; }

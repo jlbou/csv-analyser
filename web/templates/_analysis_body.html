@@ -1,4 +1,14 @@
 {# The analysis page's content. analysis.js asks for it again while the file is processed. #}
+{% macro column_item(c) %}
+<span class="col-name" id="col-name-{{ c.index }}">{{ c.name }}</span>
+{% if status == "done" %}
+<select class="type-select col-{{ c.type }}" name="col{{ c.index }}" form="types-form" aria-labelledby="col-name-{{ c.index }}" title="{{ t('columns.type_of', name=c.name) }}">
+  {% for value, label in type_options %}<option value="{{ value }}"{% if value == c.type %} selected{% endif %}>{{ label }}</option>{% endfor %}
+</select>
+{% else %}
+<span class="col-type col-{{ c.type }}">{{ c.type_label }}</span>
+{% endif %}
+{% endmacro %}
 <span hidden data-rows-label="{% if rows %}{{ t('analysis.rows_columns', rows=rows, columns=columns_count) }}{% endif %}"></span>
 {% if status == "error" %}
 <section class="narrow section-tight">
@@ -20,15 +30,20 @@
     {% endif %}
     <ul class="column-list" id="column-list">
       {% for c in columns_shown %}
-      <li data-name="{{ c.name|lower }}"><span class="col-name">{{ c.name }}</span><span class="col-type col-{{ c.type }}">{{ c.type_label }}</span></li>
+      <li data-name="{{ c.name|lower }}">{{ column_item(c) }}</li>
       {% endfor %}
     </ul>
+    {% if status == "done" %}
+    <form id="types-form" method="post" action="{{ base }}/a/{{ id }}/types">
+      <noscript><button class="btn btn-light apply-types" type="submit">{{ t("columns.apply") }}</button></noscript>
+    </form>
+    {% endif %}
     {% if columns_more %}
     <details class="more" id="columns-more">
       <summary>{{ t("columns.show_all", count=columns|length) }}</summary>
       <ul class="column-list">
         {% for c in columns_more %}
-        <li data-name="{{ c.name|lower }}"><span class="col-name">{{ c.name }}</span><span class="col-type col-{{ c.type }}">{{ c.type_label }}</span></li>
+        <li data-name="{{ c.name|lower }}">{{ column_item(c) }}</li>
         {% endfor %}
       </ul>
     </details>
@@ -52,6 +67,7 @@
     </section>
   {% else %}
     <p class="detected">{{ t("analysis.detected", separator=separator, encoding=analysis.encoding) }}</p>
+    {% if changed %}<p class="changed" role="status">{{ changed }}</p>{% endif %}
 
     {% for message in failed %}
     <p class="notice">{{ message }}</p>

@@ -9,6 +9,7 @@ import pandas as pd
 
 from utils.analysis import get_summary, guess_focus
 from utils.quality import format_number, quality_report
+from utils.types import ColumnType
 from web.store import STEPS, Analysis, Progress
 
 STAT_ROWS = ["mean", "std", "min", "25%", "50%", "75%", "max"]
@@ -27,7 +28,11 @@ def separator_label(separator: str, t) -> str:
     return t("analysis.tab") if separator == "\t" else f"“{separator}”"
 
 
-def page_context(analysis: Analysis, t) -> dict:
+def type_options(t) -> list[tuple[str, str]]:
+    return [(ct.value, t(f"type.{ct.value}")) for ct in ColumnType]
+
+
+def page_context(analysis: Analysis, t, changed: str | None = None) -> dict:
     df = analysis.df
     summary = get_summary(df)
     quality = quality_report(df, analysis.types)
@@ -44,11 +49,13 @@ def page_context(analysis: Analysis, t) -> dict:
         for column, count in analysis.failed.items() if count
     ]
 
-    columns = [{"name": c, "type": analysis.types[c].value, "type_label": t(f"type.{analysis.types[c].value}")}
-               for c in df.columns]
+    columns = [{"index": i, "name": c, "type": analysis.types[c].value,
+                "type_label": t(f"type.{analysis.types[c].value}")} for i, c in enumerate(df.columns)]
     return {
         "status": "done",
         "analysis": analysis,
+        "type_options": type_options(t),
+        "changed": changed,
         "id": analysis.id,
         "name": analysis.name,
         "rows": f"{df.shape[0]:,}",
@@ -88,10 +95,10 @@ def progress_context(progress: Progress, t) -> dict:
     """The page while the file is still being read: what is known so far, and the steps."""
     columns = None
     if progress.columns:
-        columns = [{"name": c,
+        columns = [{"index": i, "name": c,
                     "type": progress.types[c].value if progress.types else "pending",
                     "type_label": t(f"type.{progress.types[c].value}") if progress.types else "…"}
-                   for c in progress.columns]
+                   for i, c in enumerate(progress.columns)]
     reached = STEPS.index(progress.status) if progress.status in STEPS else 0
     steps = [{"label": t(f"progress.{step}"), "state": "done" if i < reached else "now" if i == reached else "later"}
              for i, step in enumerate(STEPS[1:-1], start=1)]

@@ -6,36 +6,37 @@ FastAPI + Jinja2 + HTMX. It replaces the Streamlit tool at `/app/` only when eve
 today, so it can be checked against the old tool.
 
 The new tool is built at `/beta/` (not indexed, not linked) and switches over in one change.
+Ticked: works at `/beta/` (with tests).
 
 ## Getting a file in
 
-- [ ] Upload a `.csv`, `.tsv`, `.txt` or `.csv.gz` file up to 30 MB; a `.gz` may expand to 50 MB
+- [x] Upload a `.csv`, `.tsv`, `.txt` or `.csv.gz` file up to 30 MB; a `.gz` may expand to 50 MB
       (`.streamlit/config.toml`, `utils/loader.py`).
-- [ ] Separator (`,` `;` tab `|`) and encoding (UTF-8, Windows-1252, Latin-1) detected; the page says
+- [x] Separator (`,` `;` tab `|`) and encoding (UTF-8, Windows-1252, Latin-1) detected; the page says
       which were found ("Detected separator: ',', encoding: utf-8-sig") (`app.py`).
-- [ ] Clear error message for files that can't be read: empty, no header, not text, too large
+- [x] Clear error message for files that can't be read: empty, no header, not text, too large
       once decompressed (`utils/loader.py` `CSVLoadError`).
-- [ ] The sample file (`data/clients_purchases.csv`) can be opened without uploading anything
+- [x] The sample file (`data/clients_purchases.csv`) can be opened without uploading anything
       (today: the "Demonstration" tab).
 - [ ] A file dropped on the home page opens directly (today: `utils/handoff.py` + `?file=`; after the
       switch the drop zone posts to the new tool and the bridge's handoff goes away).
 
 ## Column types
 
-- [ ] Every column shows its detected type and an example value (`render_type_editor`).
-- [ ] Any type can be changed to any value of `ColumnType` (numeric, categorical, datetime,
+- [x] Every column shows its detected type and an example value (`render_type_editor`).
+- [x] Any type can be changed to any value of `ColumnType` (numeric, categorical, datetime,
       identifier, text), and the whole analysis updates.
-- [ ] Values that can't be converted to the chosen type are left empty and the page says how many,
+- [x] Values that can't be converted to the chosen type are left empty and the page says how many,
       per column (`apply_types` failures, `app.py` warning).
-- [ ] With more than 20 columns the list starts collapsed (`EXPAND_TYPES_UP_TO`); in the new design
+- [x] With more than 20 columns the list starts collapsed (`EXPAND_TYPES_UP_TO`); in the new design
       the side panel shows a first part and a "Show all" control.
 
 ## Summary and data quality
 
-- [ ] Rows, columns, duplicated rows and number of columns to review (`render_analysis` metrics).
-- [ ] Data quality: duplicated rows, and per column missing values (%), empty, constant and extreme
+- [x] Rows, columns, duplicated rows and number of columns to review (`render_analysis` metrics).
+- [x] Data quality: duplicated rows, and per column missing values (%), empty, constant and extreme
       values; "no issues found" when there are none (`render_quality`, `utils/quality.py`).
-- [ ] Statistics table for numeric columns; a message when there are none (`get_summary`).
+- [x] Statistics table for numeric columns; a message when there are none (`get_summary`).
 
 ## Focus column
 

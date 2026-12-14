@@ -277,3 +277,59 @@ def test_guess_focus_prefers_exact_names_then_words():
     assert guess_focus(["age", "unit_price", "total_purchase"]) == "total_purchase"
     assert guess_focus(["age", "price"]) == "price"
     assert guess_focus(["age", "rooms"]) is None
+
+
+# ---------------------------------------------------------------- changing column types
+
+def done_analysis(client):
+    response = client.post("/beta/analyses", files={"file": ("prices.csv", CSV, "text/csv")})
+    location = response.headers["location"]
+    wait_done(client, location)
+    return location
+
+
+def test_each_column_has_a_type_list_once_done(client):
+    html = client.get(done_analysis(client)).text
+    assert html.count('class="type-select') == 3
+    assert '<option value="numeric" selected>number</option>' in html
+    assert 'form="types-form"' in html and 'id="types-form"' in html
+
+
+def test_changing_a_type_sends_back_the_new_content(client):
+    location = done_analysis(client)
+    response = client.post(location + "/types", data={"col1": "categorical"}, headers={"X-Requested-With": "fetch"})
+    assert response.status_code == 200 and response.headers["X-Analysis-Status"] == "done"
+    assert "<html" not in response.text and "price is now read as a category." in response.text
+    assert "could not be read as a number" not in response.text  # as text, nothing fails
+    back = client.post(location + "/types", data={"col1": "numeric"}, headers={"X-Requested-With": "fetch"})
+    assert "could not be read as a number" in back.text
+
+
+def test_without_the_script_the_whole_list_is_sent_and_the_page_reloads(client):
+    location = done_analysis(client)
+    response = client.post(location + "/types", data={"col0": "text", "col1": "numeric", "col2": "datetime"})
+    assert response.status_code == 303 and response.headers["location"] == location
+    assert '<option value="text" selected>' in client.get(location).text
+
+
+@pytest.mark.parametrize("data", [{"col1": "banana"}, {"col99": "numeric"}])
+def test_impossible_changes_are_refused(client, data):
+    location = done_analysis(client)
+    response = client.post(location + "/types", data=data, headers={"X-Requested-With": "fetch"})
+    assert response.status_code == 422 and "couldn" in response.json()["message"]
+
+
+def test_changing_types_of_an_unknown_analysis(client):
+    response = client.post("/beta/a/" + "A" * 22 + "/types", data={"col0": "text"})
+    assert response.status_code == 404
+
+
+def test_only_the_changed_column_is_converted_again(store, monkeypatch):
+    created = create(store)
+    import web.store as module
+    seen = []
+    real = module.apply_types
+    monkeypatch.setattr(module, "apply_types", lambda raw, types: (seen.append(list(raw.columns)), real(raw, types))[1])
+    changed = store.set_types(created.id, {"city": ColumnType.TEXT, "price": ColumnType.NUMERIC})
+    assert seen == [["city"]]  # price already was a number
+    assert changed.types["city"] is ColumnType.TEXT and changed.df["price"].tolist()[:2] == [10.5, 11.5]
