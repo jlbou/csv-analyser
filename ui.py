@@ -8,6 +8,8 @@ import pandas as pd
 import streamlit as st
 
 from utils.analysis import get_summary, get_column_info, guess_focus
+from utils.choices import CHARTABLE, columns_of as _columns_of, default_group as _default_group
+from utils.choices import default_value as _default_value, heatmap_columns as _heatmap_columns
 from utils import vl_charts
 from utils.chart_helpers import AGGREGATIONS, MAX_HEATMAP_COLUMNS, NO_VALUE, SEQUENTIAL, TOP_N, color_bins, spearman_with
 from utils.quality import format_number, quality_report
@@ -18,7 +20,6 @@ from utils.types import ColumnType, name_tokens, apply_types, find_coordinates, 
 from utils.usage import log_event
 
 TYPE_OPTIONS = [t.value for t in ColumnType]
-CHARTABLE = {ColumnType.NUMERIC, ColumnType.CATEGORICAL, ColumnType.DATETIME}
 EXPAND_TYPES_UP_TO = 20  # more columns than this: the type table starts collapsed
 NO_FOCUS = "(none)"
 MAP_COLORS = SEQUENTIAL       # one hue, light (low) to dark (high); validated ordinal ramp
@@ -376,36 +377,8 @@ def render_relationships(df, types, key_prefix, data_key, focus=None, exclude=()
         show_chart(heatmap, stretch=False)
 
 
-def _columns_of(df, types, column_type):
-    return [c for c in df.columns if types[c] is column_type and df[c].notna().any()]
-
-
-def _default_value(df, numeric):
-    # The column with the largest values is usually the money/amount one.
-    return max(numeric, key=lambda c: abs(df[c].astype(float).mean()))
-
-
-def _default_group(df, types, groups):
-    # The categorical column with the most groups that still fit in one readable chart
-    # (districts, room types...); binary flags like yes/no say less.
-    categorical = [c for c in groups if types[c] is ColumnType.CATEGORICAL and 2 <= df[c].nunique() <= TOP_N]
-    if categorical:
-        return max(categorical, key=lambda c: df[c].nunique())
-    return groups[0]
-
-
 def _guess_focus(numeric):
     return guess_focus(numeric) or NO_FOCUS
-
-
-def _heatmap_columns(df, numeric, focus):
-    if len(numeric) <= MAX_HEATMAP_COLUMNS:
-        return numeric
-    if focus:
-        ranked = spearman_with(df[numeric], focus).abs()
-        others = ranked.sort_values(ascending=False).index[: MAX_HEATMAP_COLUMNS - 1]
-        return [focus, *others]
-    return numeric[:MAX_HEATMAP_COLUMNS]
 
 
 def _first_value(series):

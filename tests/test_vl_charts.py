@@ -128,3 +128,12 @@ def test_heatmap_asks_for_a_frame_that_fits_labels_and_legend():
     d = spec(vl_charts.correlation(df))
     assert d["usermeta"]["pixel_width"] > d["width"] + 100
     assert d["usermeta"]["pixel_height"] > d["height"] + 50
+
+
+def test_a_period_with_only_missing_values_does_not_break_the_line():
+    import pandas as pd
+    from utils import vl_charts
+    df = pd.DataFrame({"when": pd.to_datetime(["2024-01-01", "2024-02-01", "2024-03-01"]),
+                       "price": [10.0, None, None]})
+    spec = vl_charts.numeric_over_time(df, "price", "when", "mean").to_dict()
+    assert spec  # used to fail: the last period's mean was NaN

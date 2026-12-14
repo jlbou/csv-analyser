@@ -1,0 +1,30 @@
+{% from "_macros.html" import chart, keep %}
+{% set card = column_card %}
+<section class="card" id="card-column" data-section="column" aria-labelledby="column-heading">
+  <form class="card-head" method="get" action="{{ base }}/a/{{ id }}" data-view="column">
+    {{ keep(view, "column") }}
+    <h2 id="column-heading">{{ t("column.heading") }}</h2>
+    <label class="inline-choice">{{ t("column.choose") }}
+      <select name="column">
+        {% for c in card.options %}<option value="{{ c }}"{% if c == card.name %} selected{% endif %}>{{ c }}</option>{% endfor %}
+      </select>
+    </label>
+    <noscript><button class="btn btn-light" type="submit">{{ t("focus.apply") }}</button></noscript>
+  </form>
+  <div class="column-body">
+    <div class="column-facts">
+      <dl class="facts">
+        {% for label, value in card.facts %}<div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% endfor %}
+      </dl>
+      {% if card.frequent %}
+      <h3>{{ t("column.frequent") }}</h3>
+      <ol class="frequent">
+        {% for value, count in card.frequent %}<li><span>{{ value }}</span><span>{{ count }}</span></li>{% endfor %}
+      </ol>
+      {% endif %}
+    </div>
+    <div class="column-chart">
+      {% if card.spec %}<div class="chart-scroll">{{ chart("column", card.spec) }}</div>{% else %}<p class="hint">{{ card.message }}</p>{% endif %}
+    </div>
+  </div>
+</section>

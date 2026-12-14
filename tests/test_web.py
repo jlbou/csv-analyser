@@ -123,10 +123,11 @@ def test_page_context_reports_failures_quality_and_statistics(store):
 def test_every_template_key_exists():
     keys = set()
     for path in (SAMPLE.parents[1] / "web" / "templates").glob("*.html"):
-        keys |= set(re.findall(r't\("([a-z0-9_.%-]+)"', path.read_text(encoding="utf-8")))
+        keys |= set(re.findall(r"""\bt\(["']([a-z0-9_.%-]+)["']""", path.read_text(encoding="utf-8")))
     keys = {k for k in keys if not k.endswith(".")}  # prefixes completed in the template
     keys |= {f"stats.{s}" for s in STAT_ROWS} | {f"type.{t.value}" for t in ColumnType}
     keys |= {f"progress.{s}" for s in ("queued", "reading", "types", "converting")}
+    keys |= {f"agg.{a}" for a in ("mean", "sum", "median", "count")}
     assert keys and keys <= set(STRINGS["en"])
 
 
@@ -261,14 +262,13 @@ def page_context_of(store, file_id):
     return progress_context(store.progress(file_id), translator())
 
 
-def test_statistics_start_on_the_column_people_want_to_explain(client):
+def test_the_column_card_starts_on_the_column_people_want_to_explain(client):
     response = client.post("/beta/sample")
     wait_done(client, response.headers["location"])
     html = client.get(response.headers["location"]).text
-    assert '<option value="total_purchase" selected>' in html  # "total" is the strongest hint
-    assert '<option value="">All numeric columns</option>' in html
-    assert 'id="stats-choose" hidden' in html  # shown by analysis.js; without it every row shows
-    assert html.count('<tr data-column=') == 5
+    card = html[html.index('id="card-column"'):]
+    assert '<option value="total_purchase" selected>' in card  # "total" is the strongest hint
+    assert "Statistics of every numeric column" in html and html.count('<tr><th scope="row">') == 5
 
 
 def test_guess_focus_prefers_exact_names_then_words():
@@ -352,3 +352,85 @@ def test_a_lossy_column_is_marked_in_the_list(client):
     location = done_analysis(client)
     html = client.get(location).text
     assert html.count('class="col-warn"') == 1  # price: one value is not a number
+
+
+
+# ---------------------------------------------------------------- charts
+
+BCN = ("neighbourhood,latitude,longitude,price,reviews,when\n"
+       + "".join(f"{'Gràcia' if i % 3 else 'Sants'},{41.38 + i / 1000:.4f},{2.15 + i / 1000:.4f},{50 + i * 3},{i % 7},"
+                 f"2024-01-{i % 28 + 1:02d}\n" for i in range(60))).encode()
+
+
+def open_bcn(client, query=""):
+    response = client.post("/beta/analyses", files={"file": ("bcn.csv", BCN, "text/csv")})
+    location = response.headers["location"]
+    wait_done(client, location)
+    return location, client.get(location + query)
+
+
+def specs(html):
+    """Every chart spec in a page, parsed: proof they are valid JSON."""
+    return {m.group(1): json.loads(m.group(2)) for m in
+            re.finditer(r'<script type="application/json" id="spec-([a-z]+)">(.*?)</script>', html, re.S)}
+
+
+def test_every_chart_is_on_the_page_as_data(client):
+    _, page = open_bcn(client)
+    found = specs(page.text)
+    assert set(found) == {"moves", "compare", "column", "corr"}
+    assert all("$schema" in spec and "usermeta" not in spec for spec in found.values())
+    assert 'id="map-data"' in page.text and "price: light is the lowest 20%" in page.text
+
+
+def test_choices_come_from_the_address_and_bad_ones_fall_back(client):
+    location, page = open_bcn(client, "?focus=-&column=when&group=when&agg=sum&value=nope")
+    assert "What moves with" not in page.text  # no focus chosen
+    assert '<option value="when" selected>' in page.text[page.text.index('id="card-column"'):]
+    compare = page.text[page.text.index('id="card-compare"'):page.text.index('id="card-column"')]
+    assert '<option value="sum" selected>' in compare and '<option value="when" selected>' in compare
+    assert '<option value="price" selected>' in compare  # "nope" isn't a column: the default instead
+
+
+def test_a_card_can_be_asked_for_alone(client):
+    location, _ = open_bcn(client)
+    part = client.get(location + "/part?section=column&column=neighbourhood")
+    assert part.text.lstrip().startswith('<section class="card" id="card-column"')
+    assert set(specs(part.text)) == {"column"} and "Most frequent values" in part.text
+    compare = client.get(location + "/part?section=compare&agg=count")
+    assert set(specs(compare.text)) == {"compare"} and '<option value="count" selected>' in compare.text
+
+
+def test_type_changes_keep_the_choices_in_the_address(client):
+    location, _ = open_bcn(client)
+    response = client.post(location + "/types?column=when", data={"col4": "categorical"})
+    assert response.headers["location"] == location + "?column=when"
+
+
+def test_a_file_without_coordinates_or_groups(client):
+    response = client.post("/beta/analyses", files={"file": ("n.csv", b"a,b\n" + b"".join(
+        f"{i},{i * 2 % 7}\n".encode() for i in range(30)), "text/csv")})
+    wait_done(client, response.headers["location"])
+    html = client.get(response.headers["location"]).text
+    assert 'id="map"' not in html and "Comparing needs at least one numeric column" in html
+
+
+def test_the_analyzer_sends_its_content_security_policy(client):
+    csp = client.get("/beta/").headers["Content-Security-Policy"]
+    assert "script-src 'self' 'unsafe-eval'" in csp and "'unsafe-inline'" not in csp
+    assert "https://*.arcgisonline.com" in csp and "frame-ancestors 'none'" in csp
+
+
+def test_no_inline_styles_or_scripts_in_the_analysis_page(client):
+    _, page = open_bcn(client)
+    assert " style=" not in page.text
+    for tag in re.findall(r"<script[^>]*>", page.text):
+        assert 'src="' in tag or 'type="application/json"' in tag, tag
+
+
+def test_static_assets_resolve_with_versions(client):
+    _, page = open_bcn(client)
+    for url in re.findall(r'(?:src|href)="(/static/[^"]+)"', page.text):
+        assert client.get(url).status_code == 200, url
+        if not url.startswith("/static/fonts/"):  # fonts never change; style.css names them as they are
+            assert "?v=" in url, url

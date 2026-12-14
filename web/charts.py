@@ -1,0 +1,162 @@
+"""The charts of the analysis page, and the choices that steer them.
+
+What the visitor chose (focus column, the column to inspect, what to compare) travels in
+the page's address, so a link or a reload shows the same view. Anything missing or no
+longer valid (a column whose type changed) falls back to the same defaults as Streamlit.
+Charts are the Vega-Lite specs of utils/vl_charts.py; the browser draws them (vega-embed).
+"""
+import json
+from dataclasses import dataclass, field
+from urllib.parse import urlencode
+
+import pandas as pd
+from pandas.api.types import is_datetime64_any_dtype, is_numeric_dtype
+
+from utils import vl_charts
+from utils.analysis import get_column_info, guess_focus
+from utils.chart_helpers import AGGREGATIONS, MAX_HEATMAP_COLUMNS, NO_VALUE
+from utils.choices import (columns_of, default_group, default_value, first_chartable, group_columns,
+                           heatmap_columns)
+from utils.quality import format_number
+from utils.report import LABELS_URL, TILES_ATTRIBUTION, TILES_MAX_ZOOM, TILES_URL, map_data
+from utils.types import ColumnType, find_coordinates
+
+NO_FOCUS = "-"  # in the address: the visitor chose no focus column
+
+
+@dataclass
+class View:
+    """The visitor's choices, checked against the data. None means "not chosen"."""
+    focus: str | None = None
+    column: str | None = None
+    value: str | None = None
+    group: str | None = None
+    agg: str | None = None
+    chosen: dict = field(default_factory=dict)  # only what was in the address, to keep it there
+
+    @classmethod
+    def from_query(cls, query) -> "View":
+        keys = ("focus", "column", "value", "group", "agg")
+        chosen = {k: query.get(k) for k in keys if query.get(k)}
+        return cls(**{k: chosen.get(k) for k in keys}, chosen=chosen)
+
+    def query(self, **changes) -> str:
+        """The address query for this view with some choices changed (None removes one)."""
+        merged = {**self.chosen, **changes}
+        return urlencode({k: v for k, v in merged.items() if v})
+
+
+def spec_json(chart) -> str:
+    """A chart as JSON safe to put inside <script type="application/json">."""
+    spec = chart.to_dict()
+    spec.pop("usermeta", None)  # Streamlit-only sizing hint
+    return json.dumps(spec).replace("</", "<\\/").replace("<!--", "<\\!--")
+
+
+def resolve(df: pd.DataFrame, types: dict, view: View) -> dict:
+    """Every choice with its default filled in and its options listed."""
+    numeric = columns_of(df, types, ColumnType.NUMERIC)
+    coordinates = find_coordinates(df, types)
+    focusable = numeric if len(numeric) >= 2 else []
+
+    if view.focus == NO_FOCUS or not focusable:
+        focus = None
+    elif view.focus in focusable:
+        focus = view.focus
+    else:
+        focus = guess_focus(focusable)
+
+    column = view.column if view.column in df.columns else (focus or first_chartable(df, types))
+
+    values = [c for c in numeric if not coordinates or c not in coordinates]
+    groups = group_columns(df, types)
+    value = group = agg = None
+    if values and groups:
+        value = view.value if view.value in values else (focus if focus in values else default_value(df, values))
+        group = view.group if view.group in groups else default_group(df, types, groups)
+        agg = view.agg if view.agg in AGGREGATIONS else next(iter(AGGREGATIONS))
+
+    return {"numeric": numeric, "focusable": focusable, "focus": focus, "column": column,
+            "values": values, "groups": groups, "value": value, "group": group, "agg": agg,
+            "coordinates": coordinates}
+
+
+# ------------------------------------------------------------------ cards
+
+def focus_card(df, types, chosen, t) -> dict | None:
+    focus = chosen["focus"]
+    if not focus:
+        return None
+    return {"title": t("charts.moves_with", name=focus), "spec": spec_json(vl_charts.target_correlation(df, focus))}
+
+
+def column_card(df, types, chosen, t, stats_rows: dict) -> dict:
+    """Facts about one column and the chart that fits its type."""
+    column = chosen["column"]
+    series = df[column]
+    column_type = types[column]
+    info = get_column_info(df, column)
+    facts = [(t("column.type"), t(f"type.{column_type.value}")),
+             (t("column.missing"), f"{int(series.isna().sum()):,} ({series.isna().mean():.1%})"),
+             (t("column.unique"), f"{info['Unique values']:,}")]
+    if is_numeric_dtype(series) and series.notna().any():
+        facts += [(t(f"stats.{name}"), value) for name, value in stats_rows.get(column, [])]
+    elif is_datetime64_any_dtype(series) and series.notna().any():
+        facts += [(t("column.first"), info["First"]), (t("column.last"), info["Last"])]
+    frequent = [(value, f"{count:,}") for value, count in info["Most frequent values"].items()]
+
+    spec, message = None, None
+    if series.dropna().empty:
+        message = t("column.empty")
+    elif column_type is ColumnType.NUMERIC:
+        spec = spec_json(vl_charts.numeric_distribution(series))
+    elif column_type is ColumnType.CATEGORICAL:
+        spec = spec_json(vl_charts.top_categories(series))
+    elif column_type is ColumnType.DATETIME:
+        spec = spec_json(vl_charts.counts_over_time(series))
+    else:
+        message = t("column.no_chart", type=t(f"type.{column_type.value}"))
+    return {"name": column, "facts": facts, "frequent": frequent if column_type is not ColumnType.NUMERIC else [],
+            "spec": spec, "message": message, "options": list(df.columns)}
+
+
+def compare_card(df, types, chosen, t) -> dict:
+    if not chosen["value"]:
+        return {"message": t("compare.needs")}
+    value, group, agg = chosen["value"], chosen["group"], chosen["agg"]
+    if types[group] is ColumnType.DATETIME:
+        chart = vl_charts.numeric_over_time(df, value, group, agg)
+    else:
+        chart = vl_charts.numeric_by_category(df, value, group, agg)
+    return {"value": value, "group": group, "agg": agg, "values": chosen["values"], "groups": chosen["groups"],
+            "aggs": [(key, t(f"agg.{key}")) for key in AGGREGATIONS], "spec": spec_json(chart), "message": None}
+
+
+def correlation_card(df, types, chosen, t) -> dict | None:
+    numeric = [c for c in chosen["numeric"] if not chosen["coordinates"] or c not in chosen["coordinates"]]
+    if len(numeric) < 2:
+        return None
+    shown = heatmap_columns(df, numeric, chosen["focus"])
+    note = None
+    if len(shown) < len(numeric):
+        note = t("correlation.capped_focus" if chosen["focus"] else "correlation.capped",
+                 shown=len(shown), total=len(numeric), name=chosen["focus"] or "")
+    return {"spec": spec_json(vl_charts.correlation(df[shown])), "note": note, "max": MAX_HEATMAP_COLUMNS}
+
+
+def map_card(df, types, chosen, t) -> dict | None:
+    if not chosen["coordinates"]:
+        return None
+    lat, lon = chosen["coordinates"]
+    focus = chosen["focus"]
+    found = map_data(df, lat, lon, focus)
+    legend = [(color, f"{format_number(low)} – {format_number(high)}") for color, low, high in found["legend"]]
+    if focus and found["missing"]:
+        legend.append((NO_VALUE, t("map.no_value", count=f"{found['missing']:,}")))
+    payload = {"points": found["points"], "palette": found["palette"], "label": focus or "",
+               "tiles": TILES_URL, "labels": LABELS_URL, "nativeZoom": TILES_MAX_ZOOM,
+               "attribution": TILES_ATTRIBUTION}
+    note = (t("map.sampled", shown=f"{found['shown']:,}", total=f"{found['total']:,}")
+            if found["shown"] < found["total"] else None)
+    return {"payload": json.dumps(payload).replace("</", "<\\/").replace("<!--", "<\\!--"),
+            "legend": legend, "focus": focus, "note": note}

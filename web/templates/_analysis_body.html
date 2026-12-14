@@ -1,4 +1,5 @@
 {# The analysis page's content. analysis.js asks for it again while the file is processed. #}
+{% from "_macros.html" import chart, keep %}
 {% macro column_item(c) %}
 <span class="col-name" id="col-name-{{ c.index }}">{{ c.name }}{% if c.lossy %} <span class="col-warn" title="{{ t('columns.lossy') }}" aria-label="{{ t('columns.lossy') }}">!</span>{% endif %}</span>
 {% if status == "done" %}
@@ -115,30 +116,70 @@
     </section>
     {% endif %}
 
-    <section class="card" aria-labelledby="stats-heading">
-      <h2 id="stats-heading">{{ t("stats.heading") }}</h2>
-      {% if stats %}
-      {# Without JavaScript every row shows and the list stays hidden: it would do nothing. #}
-      <label class="stats-choose" id="stats-choose" hidden>{{ t("stats.choose") }}
-        <select id="stats-column">
-          {% for row in stats.rows %}<option value="{{ row.column }}"{% if row.column == stats.selected %} selected{% endif %}>{{ row.column }}</option>{% endfor %}
-          {% if stats.rows|length > 1 %}<option value="">{{ t("stats.all") }}</option>{% endif %}
-        </select>
-      </label>
-      <div class="table-scroll">
-        <table class="stats" id="stats-table">
-          <thead><tr><th scope="col">{{ t("stats.column") }}</th>{% for h in stats.headers %}<th scope="col">{{ t("stats." ~ h) }}</th>{% endfor %}</tr></thead>
-          <tbody>
-            {% for row in stats.rows %}
-            <tr data-column="{{ row.column }}"><th scope="row">{{ row.column }}</th>{% for v in row["values"] %}<td>{{ v }}</td>{% endfor %}</tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-      {% else %}
-      <p>{{ t("stats.none") }}</p>
+    {% if focus_options %}
+    <form class="focus-bar" method="get" action="{{ base }}/a/{{ id }}" data-view="focus">
+      {{ keep(view, "focus") }}
+      <label for="focus-select">{{ t("focus.label") }}</label>
+      <select id="focus-select" name="focus">
+        <option value="-"{% if not chosen.focus %} selected{% endif %}>{{ t("focus.none") }}</option>
+        {% for c in focus_options %}<option value="{{ c }}"{% if c == chosen.focus %} selected{% endif %}>{{ c }}</option>{% endfor %}
+      </select>
+      <noscript><button class="btn btn-light" type="submit">{{ t("focus.apply") }}</button></noscript>
+    </form>
+    {% endif %}
+
+    {% if focus_card %}
+    <section class="card" aria-labelledby="moves-heading">
+      <h2 id="moves-heading" class="sr-only">{{ focus_card.title }}</h2>
+      {{ chart("moves", focus_card.spec) }}
+    </section>
+    {% endif %}
+
+    {% include "_card_compare.html" %}
+    {% include "_card_column.html" %}
+
+    {% if correlation_card %}
+    <section class="card" aria-labelledby="corr-heading">
+      <h2 id="corr-heading">{{ t("correlation.heading") }}</h2>
+      {% if correlation_card.note %}<p class="hint">{{ correlation_card.note }}</p>{% endif %}
+      <div class="chart-scroll">{{ chart("corr", correlation_card.spec) }}</div>
+    </section>
+    {% endif %}
+
+    {% if map_card %}
+    <section class="card" aria-labelledby="map-heading">
+      <h2 id="map-heading">{{ t("map.heading") }}</h2>
+      {% if map_card.note %}<p class="hint">{{ map_card.note }}</p>{% endif %}
+      <div class="map" id="map" role="img" aria-label="{{ t('map.heading') }}"></div>
+      <script type="application/json" id="map-data">{{ map_card.payload|safe }}</script>
+      {% if map_card.legend %}
+      <p class="legend-title">{{ t("map.colored_by", name=map_card.focus) }}</p>
+      <ul class="legend">
+        {% for color, label in map_card.legend %}
+        <li><svg width="12" height="12" aria-hidden="true"><circle cx="6" cy="6" r="6" fill="{{ color }}"/></svg>{{ label }}</li>
+        {% endfor %}
+      </ul>
       {% endif %}
     </section>
+    {% endif %}
+
+    {% if stats %}
+    <details class="more card-more">
+      <summary>{{ t("stats.all_heading") }}</summary>
+      <div class="card">
+        <div class="table-scroll">
+          <table class="stats" id="stats-table">
+            <thead><tr><th scope="col">{{ t("stats.column") }}</th>{% for h in stats.headers %}<th scope="col">{{ t("stats." ~ h) }}</th>{% endfor %}</tr></thead>
+            <tbody>
+              {% for row in stats.rows %}
+              <tr><th scope="row">{{ row.column }}</th>{% for v in row["values"] %}<td>{{ v }}</td>{% endfor %}</tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </details>
+    {% endif %}
   {% endif %}
   </div>
 </div>

@@ -1,7 +1,14 @@
 {% extends "base_app.html" %}
 {% block title %}{{ name }}: {{ t("app.title") }}{% endblock %}
 {% block head %}
-{% if status != "error" %}<script src="{{ asset('analysis.js') }}" defer></script>{% endif %}
+{% if status != "error" %}
+<link rel="stylesheet" href="{{ asset('vendor/leaflet/leaflet.css') }}">
+<script src="{{ asset('vendor/vega/vega.min.js') }}" defer></script>
+<script src="{{ asset('vendor/vega/vega-lite.min.js') }}" defer></script>
+<script src="{{ asset('vendor/vega/vega-embed.min.js') }}" defer></script>
+<script src="{{ asset('vendor/leaflet/leaflet.js') }}" defer></script>
+<script src="{{ asset('analysis.js') }}" defer></script>
+{% endif %}
 {% if status not in ("done", "error") %}<noscript><meta http-equiv="refresh" content="3"></noscript>{% endif %}
 {% endblock %}
 {% block crumbs %}

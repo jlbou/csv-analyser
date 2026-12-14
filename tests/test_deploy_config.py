@@ -92,7 +92,8 @@ def test_update_script_runs_the_app_at_app_and_keeps_uploads_in_memory():
 def test_the_new_analyzer_runs_at_beta_unindexed_with_memory_only_storage():
     site = _site_block()
     beta = site[site.index("handle /beta/*"):site.index("reverse_proxy 127.0.0.1:8082")]
-    assert 'X-Robots-Tag "noindex, nofollow"' in beta and "unsafe" not in beta
+    assert 'X-Robots-Tag "noindex, nofollow"' in beta
+    assert "Content-Security-Policy" not in beta  # the app sends its own; two would both apply
     script = (ROOT / "deploy" / "update.sh").read_text(encoding="utf-8")
     for needed in ("csv-analyses", "size=512m", "ANALYSES_DIR=/analyses", "web.app:make_app", "127.0.0.1:8082:8082"):
         assert needed in script, needed

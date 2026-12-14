@@ -156,12 +156,15 @@ def _locations_section(df, options):
     return f"<h2>Locations</h2>{interactive_map(df, lat, lon, options.focus)}"
 
 
-def interactive_map(df, lat, lon, focus=None) -> str:
-    """A zoomable map of the points (Leaflet), coloured like the app's map, with a legend."""
+def map_data(df, lat, lon, focus=None) -> dict:
+    """The points of a map and their colours: shared by this report and the web analyzer.
+
+    points: [lat, lon, palette index, focus value or None], lowest values first so the
+    highest stay visible where points overlap; legend: (colour, low, high) per bin.
+    """
     points = df[[lat, lon]].dropna().astype(float)
-    note = ""
-    if len(points) > MAX_MAP_POINTS:
-        note = f"<p class='note'>Showing a random sample of {MAX_MAP_POINTS:,} of {len(points):,} points.</p>"
+    total = len(points)
+    if total > MAX_MAP_POINTS:
         points = points.sample(MAX_MAP_POINTS, random_state=0)
 
     if focus:
@@ -177,11 +180,22 @@ def interactive_map(df, lat, lon, focus=None) -> str:
     # draw points without a value first and the highest values last, so grey dots
     # never hide coloured ones and the top 20% stays visible where points overlap
     data.sort(key=lambda p: -1 if p[3] is None else p[3])
+    missing = int(pd.isna(pd.Series(values)).sum()) if focus else 0
+    return {"points": data, "palette": palette, "legend": legend, "missing": missing,
+            "shown": len(points), "total": total}
+
+
+def interactive_map(df, lat, lon, focus=None) -> str:
+    """A zoomable map of the points (Leaflet), coloured like the app's map, with a legend."""
+    found = map_data(df, lat, lon, focus)
+    note = ""
+    if found["shown"] < found["total"]:
+        note = f"<p class='note'>Showing a random sample of {found['shown']:,} of {found['total']:,} points.</p>"
     # Leaflet renders tooltips as HTML: the column name must be escaped here too.
-    payload = _json_for_script({"points": data, "palette": palette, "label": _e(focus or ""),
+    payload = _json_for_script({"points": found["points"], "palette": found["palette"], "label": _e(focus or ""),
                                 "tiles": TILES_URL, "labels": LABELS_URL, "nativeZoom": TILES_MAX_ZOOM,
                                 "attribution": TILES_ATTRIBUTION})
-    legend_html = _map_legend(focus, legend, int(pd.isna(pd.Series(values)).sum()) if focus else 0)
+    legend_html = _map_legend(focus, found["legend"], found["missing"])
     return f"""{note}<style>{(_VENDOR / "leaflet.css").read_text()}</style>
 <div id="report-map" style="height:520px;border-radius:8px;background:#f2f2f2"></div>{legend_html}
 <script>{(_VENDOR / "leaflet.js").read_text()}</script>

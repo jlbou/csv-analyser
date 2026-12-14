@@ -137,6 +137,8 @@ def numeric_over_time(df: pd.DataFrame, value: str, date: str, agg: str = "mean"
     data = df[[date, value]].dropna(subset=[date])
     freq = choose_frequency(data[date])
     grouped = data.groupby(data[date].dt.to_period(freq))[value].agg(AGGREGATIONS[agg]).sort_index()
+    # A period whose values are all missing has no mean: leave a gap, don't draw a point at NaN.
+    grouped = grouped.dropna()
     line_data = pd.DataFrame({"when": grouped.index.to_timestamp(), "value": grouped.values.astype(float)})
     return _line(line_data, freq, value_title=f"{agg} of {value}", from_zero=agg in ("sum", "count")).properties(
         title=alt.Title(f"{agg.capitalize()} of {value} per {_FREQ_NAMES[freq]}", subtitle=f"Grouped by {date}"))

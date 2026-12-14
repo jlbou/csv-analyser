@@ -10,6 +10,7 @@ import pandas as pd
 from utils.analysis import get_summary, guess_focus
 from utils.quality import format_number, quality_report
 from utils.types import ColumnType
+from web import charts
 from web.store import STEPS, Analysis, Progress, TypeChange
 
 STAT_ROWS = ["mean", "std", "min", "25%", "50%", "75%", "max"]
@@ -49,7 +50,7 @@ def change_message(change: TypeChange, analysis: Analysis, t) -> dict:
     return {"kind": "ok", "column": change.column, "text": t("columns.changed", name=change.column, type=after)}
 
 
-def page_context(analysis: Analysis, t, changed: dict | None = None) -> dict:
+def page_context(analysis: Analysis, t, changed: dict | None = None, view: charts.View | None = None) -> dict:
     df = analysis.df
     summary = get_summary(df)
     quality = quality_report(df, analysis.types)
@@ -71,9 +72,22 @@ def page_context(analysis: Analysis, t, changed: dict | None = None) -> dict:
     columns = [{"index": i, "name": c, "type": analysis.types[c].value,
                 "type_label": t(f"type.{analysis.types[c].value}"),
                 "lossy": bool(analysis.failed.get(c))} for i, c in enumerate(df.columns)]
+    view = view or charts.View()
+    chosen = charts.resolve(df, analysis.types, view)
+    stats = _stats_table(summary["Statistics"])
+    stats_rows = ({row["column"]: [(h, v) for h, v in zip(stats["headers"], row["values"])] for row in stats["rows"]}
+                  if stats else {})
     return {
         "status": "done",
         "analysis": analysis,
+        "view": view,
+        "chosen": chosen,
+        "focus_options": chosen["focusable"],
+        "focus_card": charts.focus_card(df, analysis.types, chosen, t),
+        "column_card": charts.column_card(df, analysis.types, chosen, t, stats_rows),
+        "compare_card": charts.compare_card(df, analysis.types, chosen, t),
+        "correlation_card": charts.correlation_card(df, analysis.types, chosen, t),
+        "map_card": charts.map_card(df, analysis.types, chosen, t),
         "type_options": type_options(t),
         "changed": changed,
         "id": analysis.id,
@@ -87,7 +101,7 @@ def page_context(analysis: Analysis, t, changed: dict | None = None) -> dict:
                     (t("metrics.duplicates"), f"{duplicates:,}"), (t("metrics.to_review"), f"{len(quality):,}")],
         "issues": issues,
         "failed": failed,
-        "stats": _stats_table(summary["Statistics"]),
+        "stats": stats,
         "separator": separator_label(analysis.separator, t),
     }
 
@@ -137,3 +151,18 @@ def progress_context(progress: Progress, t) -> dict:
 def _column_lists(columns: list[dict]) -> dict:
     return {"columns": columns, "columns_shown": columns[:COLUMNS_SHOWN], "columns_more": columns[COLUMNS_SHOWN:],
             "column_search": len(columns) > SEARCH_FROM}
+
+
+def section_context(analysis: Analysis, t, view: charts.View, section: str) -> dict:
+    """Only what one card needs, when the visitor changes a choice inside it."""
+    df = analysis.df
+    chosen = charts.resolve(df, analysis.types, view)
+    context = {"status": "done", "analysis": analysis, "id": analysis.id, "view": view, "chosen": chosen}
+    if section == "column":
+        stats = _stats_table(get_summary(df)["Statistics"])
+        stats_rows = ({row["column"]: [(h, v) for h, v in zip(stats["headers"], row["values"])]
+                       for row in stats["rows"]} if stats else {})
+        context["column_card"] = charts.column_card(df, analysis.types, chosen, t, stats_rows)
+    elif section == "compare":
+        context["compare_card"] = charts.compare_card(df, analysis.types, chosen, t)
+    return context

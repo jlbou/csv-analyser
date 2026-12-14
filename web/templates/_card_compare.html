@@ -1,0 +1,26 @@
+{% from "_macros.html" import chart, keep %}
+{% set card = compare_card %}
+<section class="card" id="card-compare" data-section="compare" aria-labelledby="compare-heading">
+  {% if card.message %}
+  <h2 id="compare-heading">{{ t("compare.heading") }}</h2>
+  <p class="hint">{{ card.message }}</p>
+  {% else %}
+  <form class="card-head" method="get" action="{{ base }}/a/{{ id }}" data-view="compare">
+    {{ keep(view, "value", "group", "agg") }}
+    <h2 id="compare-heading">{{ t("compare.heading") }}</h2>
+    <div class="choices">
+      <label class="inline-choice">{{ t("compare.value") }}
+        <select name="value">{% for c in card["values"] %}<option value="{{ c }}"{% if c == card.value %} selected{% endif %}>{{ c }}</option>{% endfor %}</select>
+      </label>
+      <label class="inline-choice">{{ t("compare.group") }}
+        <select name="group">{% for c in card.groups %}<option value="{{ c }}"{% if c == card.group %} selected{% endif %}>{{ c }}</option>{% endfor %}</select>
+      </label>
+      <label class="inline-choice">{{ t("compare.agg") }}
+        <select name="agg">{% for key, label in card.aggs %}<option value="{{ key }}"{% if key == card.agg %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+      </label>
+    </div>
+    <noscript><button class="btn btn-light" type="submit">{{ t("focus.apply") }}</button></noscript>
+  </form>
+  {{ chart("compare", card.spec) }}
+  {% endif %}
+</section>

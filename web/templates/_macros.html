@@ -1,0 +1,10 @@
+{# A chart: the Vega-Lite spec as data, drawn by analysis.js with vega-embed. #}
+{% macro chart(name, spec) %}
+<div class="chart" data-spec-id="spec-{{ name }}"></div>
+<script type="application/json" id="spec-{{ name }}">{{ spec|safe }}</script>
+{% endmacro %}
+
+{# The visitor's other choices, so that a form about one of them keeps the rest. #}
+{% macro keep(view) %}
+{% for key, value in view.chosen.items() if key not in varargs %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+{% endmacro %}

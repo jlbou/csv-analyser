@@ -110,3 +110,44 @@ details.more[open] > summary::before { content: "− "; }
 #analysis.updating .content { opacity: .55; transition: opacity .15s; }
 @media (prefers-reduced-motion: reduce) { #analysis.updating .content { transition: none; } }
 .column-list li:has(.type-select) { padding: 0; }
+
+/* Charts */
+.focus-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; background: #FFFFFF;
+             border: 1px solid #C9D6CF; border-radius: 10px; padding: 14px 18px; font-weight: 600; }
+.focus-bar select, .inline-choice select { min-height: 44px; max-width: 100%; padding: 8px 10px; font: inherit; font-weight: 400;
+             color: #14201A; background: #FFFFFF; border: 1px solid #C9D6CF; border-radius: 6px; }
+.card-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 10px 20px; margin-bottom: 16px; }
+.card-head h2 { margin: 0; }
+.choices { display: flex; flex-wrap: wrap; gap: 10px 14px; }
+.inline-choice { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; color: #3D4C44; }
+.chart { width: 100%; min-height: 120px; }
+.chart-scroll { overflow-x: auto; }
+.updating { opacity: .55; transition: opacity .15s; }
+.column-body { display: flex; flex-wrap: wrap; gap: 24px; }
+.column-facts { flex: 1 1 220px; min-width: 0; }
+.column-chart { flex: 3 1 420px; min-width: 0; }
+.facts { margin: 0; font-size: 14px; }
+.facts div { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-top: 1px solid #E6ECE8; }
+.facts dt { color: #3D4C44; }
+.facts dd { margin: 0; font-weight: 600; text-align: right; }
+.column-facts h3 { margin: 16px 0 6px; font-size: 14px; }
+.frequent { margin: 0; padding: 0; list-style: none; font-size: 14px; }
+.frequent li { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; border-top: 1px solid #E6ECE8; }
+.frequent li span:first-child { overflow-wrap: anywhere; }
+.map { height: 460px; border-radius: 8px; background: #EEF1EF; }
+.legend-title { margin: 12px 0 6px; font-size: 14px; color: #3D4C44; }
+.legend { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 14px; }
+.legend li { display: flex; align-items: center; gap: 6px; }
+details.card-more > summary { padding: 4px 0 10px; }
+/* vega-embed is told not to inject its own styles (CSP): these replace them. */
+.chart .vega-embed { display: block; }
+.chart .vega-embed svg { max-width: none; }
+#vg-tooltip-element { position: fixed; z-index: 1000; visibility: hidden; padding: 8px 10px; max-width: 320px;
+  background: #FFFFFF; border: 1px solid #C9D6CF; border-radius: 6px; box-shadow: 0 6px 18px rgba(20, 32, 26, .14);
+  font: 13px "Schibsted Grotesk", system-ui, sans-serif; color: #14201A; pointer-events: none; }
+#vg-tooltip-element.visible { visibility: visible; }
+#vg-tooltip-element table { border-spacing: 0; }
+#vg-tooltip-element td { padding: 2px 4px; vertical-align: top; }
+#vg-tooltip-element td.key { color: #55645C; text-align: right; padding-right: 8px; }
+#vg-tooltip-element td.value { font-weight: 600; }
+@media (max-width: 640px) { .map { height: 340px; } }

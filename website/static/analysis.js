@@ -4,7 +4,9 @@
 // - Change a column's type from its list: the server converts that column again and sends
 //   the page's content back, which replaces the old one without reloading the page.
 // - Filter the column list as you type, opening the folded part when needed.
-// - Show the statistics of the column chosen in the list (all of them without JavaScript).
+// - Draw the charts (Vega-Lite specs, with vega-embed) and the map (Leaflet).
+// - A choice (focus, column, comparison) asks the server again: the whole content for the
+//   focus, only its card for the others. The choices live in the address (?focus=...).
 (function () {
   "use strict";
   var root = document.getElementById("analysis");
@@ -18,13 +20,11 @@
   function replaceBody(html, status) {
     var more = document.getElementById("columns-more");
     var search = document.getElementById("column-search");
-    var stats = document.getElementById("stats-column");
     var focused = refocus || (document.activeElement && document.activeElement.name);
     refocus = null;
     var state = {
       moreOpen: more && more.open,
-      query: search ? search.value : "",
-      stats: stats ? stats.value : null
+      query: search ? search.value : ""
     };
     root.innerHTML = html;
     root.setAttribute("data-status", status);
@@ -35,11 +35,8 @@
     if (more && state.moreOpen) more.open = true;
     search = document.getElementById("column-search");
     if (search && state.query) search.value = state.query;
-    stats = document.getElementById("stats-column");
-    if (stats && state.stats !== null && stats.querySelector('option[value="' + CSS.escape(state.stats) + '"]')) {
-      stats.value = state.stats;
-    }
     wire();
+    root.querySelectorAll(".updating").forEach(function (el) { el.classList.remove("updating"); });
     if (focused) {
       var again = root.querySelector('[name="' + CSS.escape(focused) + '"]');
       if (again) again.focus();
@@ -67,19 +64,101 @@
     if (box.value) filter();
   }
 
-  // ------------------------------------------------------------ statistics
-  function wireStats() {
-    var choose = document.getElementById("stats-choose");
-    var select = document.getElementById("stats-column");
-    if (!choose || !select) return;
-    choose.hidden = false;
-    function show() {
-      root.querySelectorAll("#stats-table tbody tr").forEach(function (tr) {
-        tr.hidden = !!select.value && tr.getAttribute("data-column") !== select.value;
+  // ------------------------------------------------------------ charts and map
+  var EMBED = {
+    actions: false, renderer: "svg",
+    defaultStyle: false,                       // no <style> injected: the page's CSP allows none
+    tooltip: { disableDefaultStyle: true }      // the tooltip's look is in app.css instead
+  };
+
+  function drawCharts(scope) {
+    if (!window.vegaEmbed) return;
+    scope.querySelectorAll(".chart[data-spec-id]").forEach(function (el) {
+      var data = document.getElementById(el.getAttribute("data-spec-id"));
+      if (!data) return;
+      vegaEmbed(el, JSON.parse(data.textContent), EMBED).catch(function (err) {
+        el.textContent = "This chart could not be drawn: " + err.message;
       });
-    }
-    select.addEventListener("change", show);
-    show();
+    });
+  }
+
+  var map = null;
+  function drawMap() {
+    if (map) { map.remove(); map = null; }
+    var el = document.getElementById("map");
+    var data = document.getElementById("map-data");
+    if (!el || !data || !window.L) return;
+    var cfg = JSON.parse(data.textContent);
+    map = L.map(el, { preferCanvas: true, scrollWheelZoom: false, maxZoom: 18 });
+    var tiles = { maxNativeZoom: cfg.nativeZoom, maxZoom: 18, subdomains: ["server", "services"] };
+    L.tileLayer(cfg.tiles, Object.assign({ attribution: cfg.attribution }, tiles)).addTo(map);
+    map.createPane("labels");
+    map.getPane("labels").style.zIndex = 450;
+    map.getPane("labels").style.pointerEvents = "none";
+    L.tileLayer(cfg.labels, Object.assign({ pane: "labels" }, tiles)).addTo(map);
+    var renderer = L.canvas({ padding: 0.5 }), bounds = [];
+    cfg.points.forEach(function (p) {
+      var m = L.circleMarker([p[0], p[1]], { renderer: renderer, radius: 3, stroke: false,
+                                             fillColor: cfg.palette[p[2]], fillOpacity: 0.85 });
+      if (cfg.label && p[3] !== null) {
+        var tip = document.createElement("span");    // text, never HTML: names come from the file
+        tip.textContent = cfg.label + ": " + p[3].toLocaleString();
+        m.bindTooltip(tip);
+      }
+      m.addTo(map);
+      bounds.push([p[0], p[1]]);
+    });
+    if (bounds.length) map.fitBounds(bounds, { padding: [12, 12] });
+  }
+
+  // ------------------------------------------------------------ choices
+  // Each choice form is a GET form: without JavaScript it reloads the page with the new
+  // address. With it, only what changes is asked for and swapped in.
+  function viewQuery(form) {
+    // The address holds every choice made so far; this form changes only its own.
+    var params = new URLSearchParams(location.search);
+    form.querySelectorAll("select").forEach(function (select) {
+      if (select.value) params.set(select.name, select.value); else params.delete(select.name);
+    });
+    return params;
+  }
+
+  function wireChoices() {
+    root.querySelectorAll("form[data-view]").forEach(function (form) {
+      var kind = form.getAttribute("data-view");
+      form.querySelectorAll("select").forEach(function (select) {
+        select.addEventListener("change", function () {
+          var params = viewQuery(form);
+          history.replaceState(null, "", location.pathname + "?" + params.toString());
+          var card = form.closest("[data-section]");
+          var url = root.getAttribute("data-part") + "?" + params.toString();
+          if (kind !== "focus" && card) url += "&section=" + kind;
+          var busy = card || root.querySelector(".content");
+          busy.classList.add("updating");
+          refocus = select.name;
+          fetch(url, { cache: "no-store" })
+            .then(function (response) {
+              if (!response.ok) throw response;
+              return response.text().then(function (html) {
+                if (kind !== "focus" && card) {
+                  var holder = document.createElement("div");
+                  holder.innerHTML = html;
+                  var fresh = holder.firstElementChild;
+                  card.replaceWith(fresh);
+                  drawCharts(fresh);
+                  wireChoices();
+                  var again = fresh.querySelector('[name="' + refocus + '"]');
+                  refocus = null;
+                  if (again) again.focus();
+                } else {
+                  replaceBody(html, response.headers.get("X-Analysis-Status") || "done");
+                }
+              });
+            })
+            .catch(function () { window.location.reload(); });
+        });
+      });
+    });
   }
 
   // ------------------------------------------------------------ column types
@@ -87,7 +166,7 @@
     refocus = focusName;
     root.querySelectorAll(".type-select").forEach(function (s) { s.disabled = true; });
     root.classList.add("updating");
-    fetch(action, { method: "POST", body: data, headers: { "X-Requested-With": "fetch" } })
+    fetch(action + location.search, { method: "POST", body: data, headers: { "X-Requested-With": "fetch" } })
       .then(function (response) {
         if (!response.ok) throw response;
         return response.text().then(function (html) {
@@ -120,13 +199,15 @@
 
   function wire() {
     wireSearch();
-    wireStats();
     wireTypes();
+    wireChoices();
+    drawCharts(root);
+    drawMap();
   }
 
   // ------------------------------------------------------------ while processing
   function poll() {
-    fetch(root.getAttribute("data-part"), { headers: { "Accept": "text/html" }, cache: "no-store" })
+    fetch(root.getAttribute("data-part") + location.search, { headers: { "Accept": "text/html" }, cache: "no-store" })
       .then(function (response) {
         var status = response.headers.get("X-Analysis-Status") || "error";
         return response.text().then(function (html) {

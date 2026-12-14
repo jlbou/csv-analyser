@@ -30,7 +30,8 @@ from starlette.concurrency import run_in_threadpool
 from utils.types import ColumnType
 from web.store import AnalysisStore
 from web.strings import translator
-from web.views import change_message, page_context, progress_context
+from web.charts import View
+from web.views import change_message, page_context, progress_context, section_context
 
 log = logging.getLogger("uvicorn.error")  # shown by `docker logs`
 
@@ -39,7 +40,8 @@ log = logging.getLogger("uvicorn.error")  # shown by `docker logs`
 def asset_url(path: str) -> str:
     """/static/<path>?v=<content hash>: a new version is a new address, so browsers never
     keep an old script or stylesheet after a deploy (Caddy lets them cache /static a day)."""
-    digest = hashlib.sha256((ROOT / "website" / "static" / path).read_bytes()).hexdigest()[:10]
+    source = (ROOT / "utils" / path) if path.startswith("vendor/") else (ROOT / "website" / "static" / path)
+    digest = hashlib.sha256(source.read_bytes()).hexdigest()[:10]
     return f"/static/{path}?v={digest}"
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -48,6 +50,11 @@ BASE = os.environ.get("ANALYZER_BASE", "/beta")  # becomes "/app" at the switch
 MAX_UPLOAD_MB = 30
 ALLOWED_SUFFIXES = (".csv", ".tsv", ".txt", ".gz")
 SAMPLE = ROOT / "data" / "clients_purchases.csv"
+# Only this site's own files; 'unsafe-eval' because Vega compiles chart expressions with
+# new Function(); map tiles from Esri. Set here (not only in Caddy) so local runs and tests see it.
+CSP = ("default-src 'self'; script-src 'self' 'unsafe-eval'; style-src 'self'; font-src 'self'; "
+       "img-src 'self' data: https://*.arcgisonline.com; connect-src 'self'; form-action 'self'; "
+       "frame-ancestors 'none'; base-uri 'none'")
 MAX_CONCURRENT_READS = 2
 MAX_WAITING = 4  # files that may wait for a free slot; more are turned away
 PURGE_EVERY = 60  # seconds
@@ -76,6 +83,7 @@ def create_app(store: AnalysisStore, base: str = BASE, max_reads: int = MAX_CONC
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     # In production Caddy serves /static from the built site; this is for running locally.
+    app.mount("/static/vendor", StaticFiles(directory=ROOT / "utils" / "vendor"), name="vendor")
     app.mount("/static", StaticFiles(directory=ROOT / "website" / "static"), name="static")
 
     @app.middleware("http")
@@ -84,6 +92,7 @@ def create_app(store: AnalysisStore, base: str = BASE, max_reads: int = MAX_CONC
         for uploads, in the log. No names or data are logged, only durations."""
         start = time.perf_counter()
         response = await call_next(request)
+        response.headers.setdefault("Content-Security-Policy", CSP)
         total = time.perf_counter() - start
         response.headers["Server-Timing"] = f"total;dur={total * 1000:.0f}"
         if request.url.path.endswith(("/analyses", "/sample")):
@@ -155,7 +164,7 @@ def create_app(store: AnalysisStore, base: str = BASE, max_reads: int = MAX_CONC
         if progress.status == "done":
             analysis = store.get(analysis_id)
             if analysis is not None:
-                return "done", page_context(analysis, t)
+                return "done", page_context(analysis, t, view=View.from_query(request.query_params))
         return progress.status, progress_context(progress, t)
 
     @app.get(f"{base}/a/{{analysis_id}}", response_class=HTMLResponse)
@@ -166,8 +175,17 @@ def create_app(store: AnalysisStore, base: str = BASE, max_reads: int = MAX_CONC
         return page(request, "analysis.html", code=422 if status == "error" else 200, **context)
 
     @app.get(f"{base}/a/{{analysis_id}}/part", response_class=HTMLResponse)
-    def analysis_part(request: Request, analysis_id: str):
-        """The page's content alone, asked for every second by analysis.js while it is being made."""
+    def analysis_part(request: Request, analysis_id: str, section: str | None = None):
+        """The page's content alone, for analysis.js: every second while it is being made, and
+        after a choice. With ?section=column or compare, only that card (cheaper to compute)."""
+        if section in ("column", "compare"):
+            analysis = store.get(analysis_id)
+            if analysis is not None:
+                context = section_context(analysis, t, View.from_query(request.query_params), section)
+                response = page(request, f"_card_{section}.html", **context)
+                response.headers["X-Analysis-Status"] = "done"
+                response.headers["Cache-Control"] = "no-store"
+                return response
         status, context = body(request, analysis_id)
         if status is None:
             response = page(request, "expired_part.html", code=404)
@@ -202,9 +220,10 @@ def create_app(store: AnalysisStore, base: str = BASE, max_reads: int = MAX_CONC
             return page(request, "expired_part.html" if script else "expired.html", code=404)
         analysis, report = result
         if not script:
-            return RedirectResponse(f"{base}/a/{analysis_id}", status_code=303)
+            query = f"?{request.url.query}" if request.url.query else ""
+            return RedirectResponse(f"{base}/a/{analysis_id}{query}", status_code=303)
         message = change_message(report[0], analysis, t) if len(report) == 1 else None
-        context = await run_in_threadpool(page_context, analysis, t, message)
+        context = await run_in_threadpool(page_context, analysis, t, message, View.from_query(request.query_params))
         response = page(request, "_analysis_body.html", **context)
         response.headers["X-Analysis-Status"] = "done"
         response.headers["Cache-Control"] = "no-store"

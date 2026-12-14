@@ -40,26 +40,26 @@ Ticked: works at `/beta/` (with tests).
 
 ## Focus column
 
-- [ ] Offered only with 2 or more numeric columns; guessed from the column names (total, revenue,
+- [x] Offered only with 2 or more numeric columns; guessed from the column names (total, revenue,
       sales, amount, price, cost, income, salary), with "none" as a choice (`render_focus_picker`).
-- [ ] With a focus: "What moves with <focus>" chart (`vl_charts.target_correlation`).
-- [ ] The focus also drives the map colours, the correlation columns and the compare defaults.
+- [x] With a focus: "What moves with <focus>" chart (`vl_charts.target_correlation`).
+- [x] The focus also drives the map colours, the correlation columns and the compare defaults.
 
 ## Charts
 
-- [ ] Column information: pick any column; facts about it plus the chart that fits its type:
+- [x] Column information: pick any column; facts about it plus the chart that fits its type:
       distribution (numbers), top categories, counts over time (dates), or a message for
       identifiers and text (`render_column_section`, `get_column_info`).
       Starts on the first column that has a chart.
-- [ ] Compare: a numeric value grouped by a category or date column, with an aggregation
+- [x] Compare: a numeric value grouped by a category or date column, with an aggregation
       (`AGGREGATIONS`); sensible defaults (`_default_value`, `_default_group`); a message when
       the data has no such pair (`render_relationships`).
-- [ ] Correlation heatmap with 2+ numeric columns; capped at `MAX_HEATMAP_COLUMNS`, keeping the
+- [x] Correlation heatmap with 2+ numeric columns; capped at `MAX_HEATMAP_COLUMNS`, keeping the
       columns most related to the focus, with a note saying how many are shown (`_heatmap_columns`).
-- [ ] Map when latitude/longitude columns are found (`find_coordinates`): points coloured by the
+- [x] Map when latitude/longitude columns are found (`find_coordinates`): points coloured by the
       focus in equal-sized groups (`color_bins`), a
       legend with the real ranges and the count of points without a value (`render_map`).
-- [ ] Charts are the same Vega-Lite specs as today, interactive (tooltips), same palette.
+- [x] Charts are the same Vega-Lite specs as today, interactive (tooltips), same palette.
 
 ## Report and sharing
 
@@ -87,3 +87,5 @@ Ticked: works at `/beta/` (with tests).
 - Data quality is written as sentences that say what to check and why, above the charts.
 - The focus question is the page heading; download and share are always in the top bar.
 - Reloading the page keeps the analysis (for 30 minutes), which Streamlit can't do today.
+- The choices (focus, column, comparison) live in the page's address: a reload or a copied link shows the same view.
+- Statistics live in the column details card; the table of every numeric column is folded below.

@@ -101,6 +101,8 @@ def build(out: Path, site_url: str = SITE_URL, today: date | None = None) -> lis
 
     out.mkdir(parents=True, exist_ok=True)
     shutil.copytree(HERE / "static", out / "static", dirs_exist_ok=True)
+    # Chart and map libraries for the analyzer's pages (also embedded in downloaded reports).
+    shutil.copytree(HERE.parent / "utils" / "vendor", out / "static" / "vendor", dirs_exist_ok=True)
     files = {
         "index.html": env.get_template("index.html").render(**context, canonical=f"{site_url}/"),
         "404.html": env.get_template("404.html").render(**context, canonical=None),
