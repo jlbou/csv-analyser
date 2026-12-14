@@ -12,7 +12,7 @@ import contextlib
 import os
 
 from fastapi import FastAPI, Request
-from fastapi.responses import PlainTextResponse, RedirectResponse
+from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse
 
 from utils.handoff import MAX_BYTES, HandoffError, HandoffStore, HANDOFF_ENV_VAR
 from utils.shares import RateLimiter
@@ -38,11 +38,17 @@ def create_app(store: HandoffStore, limiter: RateLimiter | None = None) -> FastA
 
     api = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 
-    def back(code: str) -> RedirectResponse:
-        return RedirectResponse(f"/?upload_error={code}#drop", status_code=303)
-
     @api.post("/upload")
     async def upload(request: Request):
+        # The page's script compresses the file and sends it with fetch(); it wants JSON
+        # back instead of a redirect. Without the script, the form posts and is redirected.
+        script = request.headers.get("x-upload") == "fetch"
+
+        def back(code: str):
+            if script:
+                return JSONResponse({"error": code}, status_code=422)
+            return RedirectResponse(f"/?upload_error={code}#drop", status_code=303)
+
         # Behind Caddy the visitor's address is in X-Forwarded-For (Caddy replaces any
         # value the visitor sent); without Caddy, the socket's address.
         client = (request.headers.get("x-forwarded-for", "").split(",")[0].strip()
@@ -62,7 +68,10 @@ def create_app(store: HandoffStore, limiter: RateLimiter | None = None) -> FastA
             file_id = store.put(content, upload.filename)
         except HandoffError as e:
             return back(e.code)
-        return RedirectResponse(f"{APP_PATH}?file={file_id}", status_code=303)
+        location = f"{APP_PATH}?file={file_id}"
+        if script:
+            return JSONResponse({"location": location})
+        return RedirectResponse(location, status_code=303)
 
     @api.get("/upload")
     async def upload_page():

@@ -192,3 +192,18 @@ def test_each_step_is_timed_without_logging_names(client, caplog):
     assert any(line.startswith("timing upload total=") for line in lines)
     assert any(line.startswith("timing page total=") for line in lines)
     assert not any("secret-name" in line or "Vigo" in line for line in lines)
+
+
+def test_the_upload_script_gets_json(client):
+    ok = client.post("/beta/analyses", headers={"X-Upload": "fetch"},
+                     files={"file": ("prices.csv", gzip.compress(CSV), "application/octet-stream")})
+    assert ok.status_code == 200 and ok.json()["location"].startswith("/beta/a/")
+    assert "prices.csv" in client.get(ok.json()["location"]).text
+    bad = client.post("/beta/analyses", headers={"X-Upload": "fetch"}, files={"file": ("a.png", b"x", "image/png")})
+    assert bad.status_code == 422 and bad.json()["message"].startswith("Only .csv")
+
+
+def test_the_drop_zone_script_compresses_before_sending():
+    script = (SAMPLE.parents[1] / "website" / "static" / "landing.js").read_text(encoding="utf-8")
+    assert 'new CompressionStream("gzip")' in script and '"X-Upload": "fetch"' in script
+    assert "form.submit()" in script  # browsers without fetch still send the form

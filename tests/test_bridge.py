@@ -67,3 +67,17 @@ def test_opening_the_upload_address_leads_home(store):
         assert client.get("/upload").headers["location"] == "/"
         assert client.get("/healthz").text == "ok"
         assert client.get("/docs").status_code == 404  # no API pages in production
+
+
+def test_the_page_script_gets_json_instead_of_a_redirect(store):
+    import gzip
+    with client_for(store) as client:
+        ok = client.post("/upload", files={"file": ("sales.csv", gzip.compress(CSV), "application/octet-stream")},
+                         headers={"X-Upload": "fetch"})
+        assert ok.status_code == 200 and ok.json()["location"].startswith("/app/?file=")
+        bad = client.post("/upload", files={"file": ("a.png", b"x", "image/png")}, headers={"X-Upload": "fetch"})
+        assert bad.status_code == 422 and bad.json() == {"error": "type"}
+    # Compressed in the browser but still named .csv: the analyzer reads the gzip itself.
+    from utils.loader import load_csv
+    taken = store.take(ok.json()["location"].split("=", 1)[1])
+    assert taken.name == "sales.csv" and load_csv(taken.content).df.shape == (2, 2)

@@ -17,7 +17,7 @@ import time
 from pathlib import Path
 
 from fastapi import FastAPI, File, Request, UploadFile
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
@@ -84,7 +84,13 @@ def create_app(store: AnalysisStore, base: str = BASE, max_reads: int = MAX_CONC
     def page(request, name, status=200, **context):
         return templates.TemplateResponse(request, name, context, status_code=status)
 
+    def wants_json(request):
+        # The upload page's script compresses the file and sends it with fetch().
+        return request.headers.get("x-upload") == "fetch"
+
     def upload_page(request, error=None, status=200):
+        if error and wants_json(request):
+            return JSONResponse({"message": error}, status_code=status)
         return page(request, "upload.html", status=status, error=error)
 
     def analyse(request, read):
@@ -100,7 +106,10 @@ def create_app(store: AnalysisStore, base: str = BASE, max_reads: int = MAX_CONC
             return upload_page(request, t("error.unreadable", reason=str(e)), status=422)
         finally:
             reads.release()
-        return RedirectResponse(f"{base}/a/{analysis.id}", status_code=303)
+        location = f"{base}/a/{analysis.id}"
+        if wants_json(request):
+            return JSONResponse({"location": location})
+        return RedirectResponse(location, status_code=303)
 
     @app.get(f"{base}/", response_class=HTMLResponse)
     def home(request: Request):
