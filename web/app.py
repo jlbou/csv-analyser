@@ -104,9 +104,25 @@ def create_app(store: AnalysisStore, base: str = BASE, max_reads: int = MAX_CONC
         response.headers.setdefault("Content-Security-Policy", CSP)
         total = time.perf_counter() - start
         response.headers["Server-Timing"] = f"total;dur={total * 1000:.0f}"
-        if request.url.path.endswith(("/analyses", "/sample")):
-            log.info("timing upload total=%.2fs", total)
+        kind = request_kind(request)
+        if kind:
+            log.info("timing %s total=%.2fs status=%d", kind, total, response.status_code)
         return response
+
+    def request_kind(request):
+        """What a request was, for the timing log: never its address (ids, column names)."""
+        path, query = request.url.path, request.query_params
+        if path.endswith(("/analyses", "/sample")):
+            return "upload"
+        if "/a/" not in path:
+            return None
+        if path.endswith("/types"):
+            return "types"
+        if path.endswith("/part"):
+            return f"card_{query['section']}" if query.get("section") in ("column", "compare") else "content"
+        if path.endswith(("/report", "/share")):
+            return None  # the report is timed where it is built
+        return "page"
 
     def page(request, template, code=200, **context):
         return templates.TemplateResponse(request, template, context, status_code=code)

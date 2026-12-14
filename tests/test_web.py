@@ -213,6 +213,11 @@ def test_each_step_is_timed_without_logging_names(client, caplog):
     wait_done(client, response.headers["location"])
     lines = [r.getMessage() for r in caplog.records if r.getMessage().startswith("timing")]
     assert any(line.startswith("timing upload total=") for line in lines)
+    client.get(response.headers["location"])
+    client.get(response.headers["location"] + "/part?section=column")
+    lines = [r.getMessage() for r in caplog.records if r.getMessage().startswith("timing")]
+    assert any(line.startswith("timing page total=") for line in lines)
+    assert any(line.startswith("timing card_column total=") for line in lines)
     assert any(line.startswith("timing process read_csv=") and "infer_types=" in line for line in lines)
     assert not any("secret-name" in line or "Vigo" in line for line in lines)
 
