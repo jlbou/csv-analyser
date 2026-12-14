@@ -140,3 +140,13 @@ def test_the_product_name_is_spelled_one_way(site):
 def test_the_title_starts_with_the_name_and_fits_in_search_results(site):
     title = re.search(r"<title>(.*?)</title>", (site / "index.html").read_text(encoding="utf-8")).group(1)
     assert title.startswith("CSV Analyzer") and len(title) <= 60
+
+
+def test_shared_links_show_a_picture(site, home):
+    image = home.find("meta", property="og:image")[0]["content"]
+    assert image == f"{SITE}/static/og.png"  # absolute: apps that show previews need the full address
+    png = (site / "static" / "og.png").read_bytes()
+    assert png[:8] == b"\x89PNG\r\n\x1a\n"
+    width, height = int.from_bytes(png[16:20], "big"), int.from_bytes(png[20:24], "big")
+    assert (width, height) == (1200, 630)
+    assert home.find("meta", name="twitter:card")[0]["content"] == "summary_large_image"
