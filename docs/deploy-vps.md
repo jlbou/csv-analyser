@@ -6,13 +6,23 @@ Why a VPS and not Cloud Run: [ADR-0002](adr/0002-host-the-container-on-a-vps-ins
 
 ```
 browser ──https──▶ Caddy (:443, certificates from Let's Encrypt)
-                     ├─ csv.jlbou.dev ──▶ app container (127.0.0.1:8080)   /privacy: static page
+                     ├─ csv.jlbou.dev
+                     │    ├─ /         product site (static files built from website/)
+                     │    ├─ /upload   upload bridge container (127.0.0.1:8081) ─┐ tmpfs volume
+                     │    ├─ /app/     analyzer container (127.0.0.1:8080) ◀─────┘ csv-handoff
+                     │    └─ /privacy  static page
                      ├─ s.jlbou.dev   ──▶ shared reports (files the app wrote, served as-is)
                      └─ jlbou.dev     ──▶ 302 to csv.jlbou.dev
 ```
 
+Why the site is static and the analyzer sits at `/app`: [ADR-0003](adr/0003-replace-streamlit-with-server-rendered-pages.md).
+A file dropped on the home page is posted to the bridge, which keeps it in a memory-only volume
+and sends the browser to `/app/?file=<id>`; the analyzer takes it once and it is gone
+(`utils/handoff.py`). Files nobody opens are deleted after 5 minutes.
+
 Server configuration lives in the repository, in `deploy/`: the Caddyfile and its static pages
-(`deploy/caddy/`) and the daily clean-up of expired share links (`deploy/systemd/`).
+(`deploy/caddy/`), the daily clean-up of expired share links (`deploy/systemd/`) and the script
+that rebuilds and restarts everything (`deploy/update.sh`).
 
 ## 1. Server
 
@@ -49,15 +59,23 @@ sudo install -d -o $USER -g $USER /opt/csv-analyser && git clone https://github.
 cd /opt/csv-analyser && sudo docker build -t csv-analyser .
 sudo install -d -o 10001 -g 10001 /var/lib/csv-analyser /var/lib/csv-analyser/shares /var/lib/csv-analyser/shares/public
 sudo install -d -m 700 -o 10001 -g 10001 /var/lib/csv-analyser/shares/meta
-sudo docker run -d --name csv-analyser --restart unless-stopped -p 127.0.0.1:8080:8080 --memory 1400m --memory-swap 2g -e USAGE_LOG=/data/usage.jsonl -e SHARES_DIR=/data/shares -v /var/lib/csv-analyser:/data csv-analyser
+sh /opt/csv-analyser/deploy/update.sh
 ```
 
-- `127.0.0.1:8080`: the app is reachable only from the server itself. Docker opens published
-  ports without going through `ufw`, so publishing on all interfaces would expose it unencrypted.
-- `--memory`: a huge upload restarts the app, not the server.
-- `/var/lib/csv-analyser` belongs to uid 10001, the user the container runs as. It holds the
-  usage counts (`USAGE_LOG`, see below) and the share links (`SHARES_DIR`): `shares/public` is
-  what `s.jlbou.dev` serves, `shares/meta` (dates and a hash of each delete key) is never served.
+`deploy/update.sh` builds the image, builds the product site into `/var/lib/csv-analyser/site`
+and starts two containers from the same image: the analyzer (`csv-analyser`, Streamlit at `/app`)
+and the upload bridge (`csv-bridge`, `uvicorn bridge`). The first time, Caddy isn't running yet,
+so its last two lines fail; that is expected (step 3 starts it).
+
+- `127.0.0.1:8080` / `:8081`: reachable only from the server itself. Docker opens published
+  ports without going through `ufw`, so publishing on all interfaces would expose them unencrypted.
+- `--memory`: a huge upload restarts a container, not the server.
+- `/var/lib/csv-analyser` belongs to uid 10001, the user the containers run as. It holds the
+  usage counts (`USAGE_LOG`, see below), the share links (`SHARES_DIR`: `shares/public` is
+  what `s.jlbou.dev` serves, `shares/meta` (dates and a hash of each delete key) is never served)
+  and the built site (`site/`).
+- `csv-handoff` is a Docker volume of type `tmpfs` (128 MB, memory only) shared by the bridge and
+  the analyzer; the bridge's own `/tmp`, where uploads are buffered, is `tmpfs` too.
 
 ## 3. Domain and HTTPS
 
@@ -68,12 +86,14 @@ sudo docker run -d --name csv-analyser --restart unless-stopped -p 127.0.0.1:808
 
 ```bash
 sudo mkdir -p /var/log/caddy
-sudo docker run -d --name caddy --restart unless-stopped --network host -v /opt/csv-analyser/deploy/caddy:/etc/caddy:ro -v /var/lib/csv-analyser/shares/public:/srv/shares:ro -v caddy_data:/data -v caddy_config:/config -v /var/log/caddy:/var/log/caddy caddy:2
+sudo docker run -d --name caddy --restart unless-stopped --network host -v /opt/csv-analyser/deploy/caddy:/etc/caddy:ro -v /var/lib/csv-analyser/site:/srv/site:ro -v /var/lib/csv-analyser/shares/public:/srv/shares:ro -v caddy_data:/data -v caddy_config:/config -v /var/log/caddy:/var/log/caddy caddy:2
 ```
 
 What the Caddyfile does:
-- `csv.jlbou.dev`: the app, uploads up to 32 MB, access log with shortened IPs kept 30 days,
-  and the privacy page at `/privacy`.
+- `csv.jlbou.dev`: the product site at `/` (a Content-Security-Policy that allows only the site's
+  own files, and a 404 page), the analyzer at `/app/`, the upload bridge at `/upload`, uploads up
+  to 32 MB, access log with shortened IPs kept 30 days, and the privacy page at `/privacy`. Delete
+  links made before the analyzer moved (`/?delete=…`) are redirected to `/app/?delete=…`.
 - `s.jlbou.dev`: shared reports, on their own origin (report text comes from users), with
   `noindex`, `Referrer-Policy: no-referrer` (the link's address never reaches the map tile
   server) and a Content-Security-Policy that only allows the report's own inline code (with `eval`,
@@ -100,17 +120,18 @@ Run it by hand with `sudo systemctl start csv-analyser-purge`; see when it last 
 ## Updating
 
 ```bash
-cd /opt/csv-analyser && git pull && sudo docker build -t csv-analyser .
-sudo docker rm -f csv-analyser && sudo docker run -d --name csv-analyser --restart unless-stopped -p 127.0.0.1:8080:8080 --memory 1400m --memory-swap 2g -e USAGE_LOG=/data/usage.jsonl -e SHARES_DIR=/data/shares -v /var/lib/csv-analyser:/data csv-analyser
-sudo docker exec caddy caddy reload --config /etc/caddy/Caddyfile
+cd /opt/csv-analyser && git pull && sh deploy/update.sh
 ```
 
 ## Checking it works
 
-- `curl -s https://csv.jlbou.dev/_stcore/health` answers `ok`; `curl -sI https://jlbou.dev` answers `302` to the app.
-- `sudo docker ps` shows `csv-analyser` and `caddy` as `Up`.
+- `curl -s https://csv.jlbou.dev/app/_stcore/health` answers `ok`; `curl -sI https://csv.jlbou.dev` answers `200`;
+  `curl -sI https://jlbou.dev` answers `302`.
+- Upload bridge: `curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' -F file=@/opt/csv-analyser/data/clients_purchases.csv https://csv.jlbou.dev/upload`
+  answers `303 https://csv.jlbou.dev/app/?file=…`.
+- `sudo docker ps` shows `csv-analyser`, `csv-bridge` and `caddy` as `Up`.
 - `curl -sI https://s.jlbou.dev/doesnotexist` answers `404` with the expired page.
-- Logs: `sudo docker logs --tail 50 csv-analyser`, `sudo docker logs --tail 50 caddy`.
+- Logs: `sudo docker logs --tail 50 csv-analyser`, `sudo docker logs --tail 50 csv-bridge`, `sudo docker logs --tail 50 caddy`.
 - Memory while analysing a big file: `sudo docker stats --no-stream; free -h`.
 
 ## Usage statistics

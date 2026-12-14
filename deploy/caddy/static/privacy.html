@@ -16,9 +16,12 @@ a{color:#1b64be}
 for how long, and how to remove it.</p>
 
 <h2>Files you upload</h2>
-<p>Files are analysed in the server's memory and are never written to disk. They are discarded
+<p>Files are analyzed in the server's memory and are never written to disk. They are discarded
 when you close the page or the app restarts. The HTML report you download is generated for you
 and not kept.</p>
+<p>A file dropped on the home page goes through a small upload service that keeps it in memory
+(never on disk) until the analyzer opens it, and deletes it as soon as it is opened. If it is not
+opened within 5 minutes, it is deleted anyway.</p>
 
 <h2>Share links (only if you create one)</h2>
 <p>When you choose <b>Create share link</b>, the report is stored on the server and published at a
@@ -40,8 +43,8 @@ address shortened before it is written (for example 85.87.13.0), so it doesn't i
 Logs are deleted after 30 days.</p>
 
 <h2>Cookies</h2>
-<p>No tracking or advertising cookies. The app framework (Streamlit) sets technical cookies it needs
-to work.</p>
+<p>No tracking or advertising cookies. The home page sets none; the analyzer's framework (Streamlit)
+sets technical cookies it needs to work.</p>
 
 <h2>Other services</h2>
 <ul>
@@ -49,8 +52,6 @@ to work.</p>
 <li>When a report with a map is opened, your browser loads the map background from Esri
 (arcgisonline.com), which sees your IP address like any website you visit.</li>
 <li>Cloudflare provides the domain's DNS only; your traffic does not pass through it.</li>
-<li>A second copy of the app runs on Streamlit Community Cloud (csv-analyser-jlbou.streamlit.app),
-under Streamlit's own privacy policy. Share links are not available there.</li>
 </ul>
 
 <h2>Questions or removal requests</h2>

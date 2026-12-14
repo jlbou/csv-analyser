@@ -1,8 +1,10 @@
 import hashlib
+import os
 import uuid
 
 import streamlit as st
 from ui import render_analysis, render_delete_page
+from utils.handoff import HANDOFF_ENV_VAR, HandoffStore
 from utils.loader import CSVLoadError, load_csv
 from utils.usage import log_event
 
@@ -24,12 +26,62 @@ def log_once(kind, key, **shape):
         log_event(kind, session, **shape)
 
 
+@st.cache_resource
+def _handoff_for(root):
+    return HandoffStore(root) if root else None
+
+
+def handoff_store():
+    """The folder the upload bridge leaves files in (None when running without it)."""
+    return _handoff_for(os.environ.get(HANDOFF_ENV_VAR))
+
+
+def analyse_upload(content, file_name):
+    """Load an uploaded file (from this page or the landing page) and show its analysis."""
+    data_key = hashlib.sha256(content).hexdigest()
+    try:
+        loaded = cached_load(content)
+    except CSVLoadError as e:
+        log_once("upload_error", data_key, size_bytes=len(content))
+        st.error(str(e))
+        return
+    log_once("upload", data_key, rows=loaded.df.shape[0], columns=loaded.df.shape[1], size_bytes=len(content))
+
+    separator = "tab" if loaded.separator == "\t" else f"'{loaded.separator}'"
+    st.success(f"File loaded. Detected separator: {separator}, encoding: {loaded.encoding}.")
+    render_analysis(loaded.df, key_prefix="user", file_name=file_name, data_key=data_key)
+
+
 if "delete" in st.query_params:  # opened from a share link's delete address
     render_delete_page(st.query_params.get("delete", ""), st.query_params.get("key", ""))
     st.stop()
 
+if "file" in st.query_params:  # sent here by the landing page's drop zone
+    store = handoff_store()
+    dropped = store.take(st.query_params["file"]) if store else None
+    st.query_params.clear()  # the id works once; don't leave it in the address bar
+    if dropped:
+        st.session_state["dropped"] = dropped
+    else:
+        st.session_state["dropped_missing"] = True
+
 st.title("CSV Analyzer") # Title
 log_once("visit", "page")
+
+if "dropped" in st.session_state:
+    dropped = st.session_state["dropped"]
+    st.header(dropped.name)
+    st.caption("Analyzed in memory. The copy that waited for this page has been deleted. "
+               "[Privacy](https://csv.jlbou.dev/privacy)")
+    if st.button("Analyze another file"):
+        del st.session_state["dropped"]
+        st.rerun()
+    analyse_upload(dropped.content, dropped.name)
+    st.stop()
+
+if st.session_state.pop("dropped_missing", False):
+    st.warning("That file is no longer here: it was already opened, or more than 5 minutes passed. "
+               "Upload it again below, in “Try it yourself”.")
 
 demo, user = st.tabs(["Demonstration", "Try it yourself"])
 
@@ -46,22 +98,10 @@ with user: # USER
     st.header("Try it yourself")
 
     st.text("Upload any CSV with a header row. Separator, encoding and column types are detected automatically.")
-    st.caption("Files are analysed in memory and never stored. Only anonymous counts (rows, columns, size) "
+    st.caption("Files are analyzed in memory and never stored. Only anonymous counts (rows, columns, size) "
                "are kept. [Privacy](https://csv.jlbou.dev/privacy)")
 
     uploaded_file = st.file_uploader("Upload your CSV file here (.csv, .tsv, .txt or .csv.gz).",
                                      type=["csv", "tsv", "txt", "gz"])
     if uploaded_file is not None:
-        content = uploaded_file.getvalue()
-        data_key = hashlib.sha256(content).hexdigest()
-        try:
-            loaded = cached_load(content)
-        except CSVLoadError as e:
-            log_once("upload_error", data_key, size_bytes=len(content))
-            st.error(str(e))
-            st.stop()
-        log_once("upload", data_key, rows=loaded.df.shape[0], columns=loaded.df.shape[1], size_bytes=len(content))
-
-        separator = "tab" if loaded.separator == "\t" else f"'{loaded.separator}'"
-        st.success(f"File loaded. Detected separator: {separator}, encoding: {loaded.encoding}.")
-        render_analysis(loaded.df, key_prefix="user", file_name=uploaded_file.name, data_key=data_key)
+        analyse_upload(uploaded_file.getvalue(), uploaded_file.name)

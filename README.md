@@ -33,6 +33,8 @@ A small [Streamlit](https://streamlit.io/) app that takes any CSV file and produ
 CSV Analyzer/
 ├── app.py                    # Streamlit entry point
 ├── ui.py                     # Shared rendering logic for both tabs
+├── bridge.py                 # Upload bridge: the home page's drop zone hands files to the app (FastAPI)
+├── website/                  # Product site at csv.jlbou.dev: templates, styles, build script
 ├── utils/
 │   ├── loader.py             # CSV loading: separator/encoding detection, clear errors
 │   ├── types.py              # Column type inference and conversion
@@ -43,14 +45,15 @@ CSV Analyzer/
 │   ├── report.py             # Self-contained HTML report
 │   ├── usage.py              # Anonymous usage counts (only where USAGE_LOG is set)
 │   ├── shares.py             # Share links: store reports for 30 days (only where SHARES_DIR is set)
+│   ├── handoff.py            # Files dropped on the home page, waiting in memory for the app
 │   └── vendor/               # Leaflet 1.9.4 and Vega/Vega-Lite/vega-embed + licenses, embedded in the report
 ├── data/
 │   └── clients_purchases.csv # Sample dataset used in the demo tab
 ├── tests/                    # pytest suite
 ├── docs/                     # Architecture decisions and the VPS deployment guide
 ├── .streamlit/config.toml    # Server settings (upload limit, headless)
-├── deploy/                   # Server configuration: Caddyfile, static pages, daily clean-up timer
-├── Dockerfile                # Container image (served at csv.jlbou.dev)
+├── deploy/                   # Server configuration: Caddyfile, static pages, clean-up timer, update script
+├── Dockerfile                # One image: the app, the upload bridge and the site build
 ├── requirements.txt          # Pinned runtime dependencies
 └── requirements-dev.txt      # Runtime + test dependencies
 ```
@@ -107,13 +110,11 @@ This is a portfolio/demo project, not a production tool. A few trade-offs worth 
 
 ## Deployment
 
-The app runs as a Docker container on a VPS at **[csv.jlbou.dev](https://csv.jlbou.dev)**, behind Caddy for HTTPS (why: [ADR-0002](docs/adr/0002-host-the-container-on-a-vps-instead-of-cloud-run.md); how: [docs/deploy-vps.md](docs/deploy-vps.md)).
+**[csv.jlbou.dev](https://csv.jlbou.dev)** is a static product site with a drop zone; the app itself is at [csv.jlbou.dev/app](https://csv.jlbou.dev/app/) ([ADR-0003](docs/adr/0003-replace-streamlit-with-server-rendered-pages.md)). Both run on a VPS, in Docker, behind Caddy for HTTPS (why: [ADR-0002](docs/adr/0002-host-the-container-on-a-vps-instead-of-cloud-run.md); how: [docs/deploy-vps.md](docs/deploy-vps.md)).
 
 There, a prepared report can also be shared as a link for 30 days (read-only, deletable by whoever created it). What the site keeps and for how long: [privacy page](https://csv.jlbou.dev/privacy).
 
 It keeps anonymous usage counts (visits, uploads and reports, with the number of rows, columns and MB; never file names or contents, no cookies): see `utils/usage.py` and [docs/deploy-vps.md](docs/deploy-vps.md#usage-statistics).
-
-A second copy runs on [Streamlit Community Cloud](https://csv-analyser-jlbou.streamlit.app/). If you redeploy it yourself, make sure the Python version is pinned to **3.12** in the deployment's "Advanced settings" (not just in `.python-version`, which Streamlit Cloud doesn't always honor). At the time of writing, Streamlit Cloud defaults new deployments to Python 3.14, which causes a `Segmentation fault` on startup because some native dependencies (numpy, pandas) don't yet have stable prebuilt wheels for that version.
 
 ## License
 

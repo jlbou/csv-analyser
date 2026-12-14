@@ -7,5 +7,9 @@ headless = true
 # The app still checks 50 MB once a .gz file is decompressed.
 maxUploadSize = 30
 
+[client]
+# Visitors see no "Deploy" button or developer menu.
+toolbarMode = "viewer"
+
 [browser]
 gatherUsageStats = false

@@ -1,0 +1,137 @@
+"""The static product site: what crawlers and AI assistants get without running JavaScript."""
+import json
+import re
+import xml.etree.ElementTree as ET
+from datetime import date
+from html.parser import HTMLParser
+from pathlib import Path
+
+import pytest
+
+from website import content
+from website.build import build
+
+SITE = "https://csv.jlbou.dev"
+
+
+class Page(HTMLParser):
+    """Collects what the tests look at: tags with attributes, headings and JSON-LD."""
+
+    def __init__(self, html):
+        super().__init__()
+        self.tags, self.h1, self.json_ld = [], [], []
+        self._in, self._text = None, []
+        self.feed(html)
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        self.tags.append((tag, attrs))
+        if tag == "h1" or (tag == "script" and attrs.get("type") == "application/ld+json"):
+            self._in, self._text = tag, []
+
+    def handle_data(self, data):
+        if self._in:
+            self._text.append(data)
+
+    def handle_endtag(self, tag):
+        if tag == self._in:
+            text = "".join(self._text).strip()
+            (self.h1 if tag == "h1" else self.json_ld).append(text)
+            self._in = None
+
+    def find(self, tag, **attrs):
+        return [a for t, a in self.tags if t == tag and all(a.get(k) == v for k, v in attrs.items())]
+
+
+@pytest.fixture(scope="module")
+def site(tmp_path_factory):
+    out = tmp_path_factory.mktemp("site")
+    build(out, site_url=SITE, today=date(2026, 12, 14))
+    return out
+
+
+@pytest.fixture(scope="module")
+def home(site):
+    return Page((site / "index.html").read_text())
+
+
+def test_home_page_has_what_search_engines_read(home):
+    assert len(home.h1) == 1
+    assert home.find("link", rel="canonical")[0]["href"] == f"{SITE}/"
+    description = home.find("meta", name="description")[0]["content"]
+    assert 70 <= len(description) <= 200
+    for prop in ("og:title", "og:description", "og:url"):
+        assert home.find("meta", property=prop), prop
+    assert not home.find("meta", name="robots")  # indexable
+
+
+def test_structured_data_describes_the_tool_and_the_faq(home):
+    data = json.loads(home.json_ld[0])
+    kinds = {item["@type"]: item for item in data}
+    assert kinds["WebApplication"]["isAccessibleForFree"] is True
+    questions = [q["name"] for q in kinds["FAQPage"]["mainEntity"]]
+    assert questions == [q for q, _ in content.FAQ]
+
+
+def test_the_faq_text_is_in_the_page_itself(site):
+    html = (site / "index.html").read_text()
+    for question, _ in content.FAQ:
+        assert question in html
+
+
+def test_drop_zone_posts_the_file_to_the_bridge(home):
+    form = home.find("form", id="drop")[0]
+    assert form["action"] == "/upload" and form["method"] == "post"
+    assert form["enctype"] == "multipart/form-data"
+    assert home.find("input", type="file", name="file")
+
+
+def test_no_resource_is_loaded_from_another_site(site, home):
+    """Fonts and scripts are served from this site: no visitor's address goes to a third party."""
+    for tag, attr in (("link", "href"), ("script", "src"), ("img", "src")):
+        for attrs in home.find(tag):
+            url = attrs.get(attr)
+            if url and attrs.get("rel") != "canonical":
+                assert url.startswith("/"), url
+                assert (site / url.lstrip("/")).exists(), url
+    css = (site / "static" / "style.css").read_text()
+    for url in re.findall(r'url\("?([^")]+)"?\)', css):
+        assert url.startswith("/static/") and (site / url.lstrip("/")).exists(), url
+
+
+def test_no_inline_scripts_or_styles(site):
+    """The site's Content-Security-Policy allows only files from the site itself."""
+    for name in ("index.html", "404.html"):
+        page = Page((site / name).read_text())
+        assert not [a for t, a in page.tags if "style" in a], name
+        for attrs in page.find("script"):
+            assert attrs.get("src") or attrs.get("type") == "application/ld+json", name
+        assert not [a for t, a in page.tags for k in a if k.startswith("on")], name
+
+
+def test_sitemap_robots_and_llms_txt(site):
+    urls = [loc.text for loc in ET.parse(site / "sitemap.xml").getroot().iter()
+            if loc.tag.endswith("loc")]
+    assert urls == [f"{SITE}/", f"{SITE}/privacy"]
+    robots = (site / "robots.txt").read_text()
+    assert f"Sitemap: {SITE}/sitemap.xml" in robots and "Disallow: /app/" in robots
+    llms = (site / "llms.txt").read_text()
+    assert llms.startswith("# CSV Analyzer\n\n> ") and f"{SITE}/app/" in llms
+
+
+def test_the_404_page_is_not_indexed(site):
+    page = Page((site / "404.html").read_text())
+    assert page.find("meta", name="robots")[0]["content"] == "noindex"
+    assert not page.find("link", rel="canonical")
+
+
+def test_the_font_licence_ships_with_the_font():
+    fonts = Path(__file__).resolve().parents[1] / "website" / "static" / "fonts"
+    assert "SIL Open Font License" in (fonts / "LICENSE-schibsted-grotesk").read_text()
+
+
+def test_the_product_name_is_spelled_one_way(site):
+    for path in site.rglob("*"):
+        if path.suffix in {".html", ".txt", ".xml", ".js", ".css"}:
+            text = path.read_text()
+            assert "CSV Analyser" not in text and "analyser" not in text.replace("csv-analyser", ""), path

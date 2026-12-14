@@ -1,5 +1,5 @@
-# Container served at csv.jlbou.dev (see docs/deploy-vps.md).
-# Streamlit Community Cloud ignores this file.
+# One image, three uses on the VPS (see docs/deploy-vps.md): the analyzer (default command),
+# the upload bridge (uvicorn bridge) and the product site build (python -m website.build).
 FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -13,8 +13,9 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install -r requirements.txt
 
-COPY app.py ui.py ./
+COPY app.py ui.py bridge.py ./
 COPY utils ./utils
+COPY website ./website
 COPY data ./data
 COPY .streamlit ./.streamlit
 
