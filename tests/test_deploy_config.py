@@ -6,23 +6,23 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_upload_limit_fits_cloud_run():
-    config = tomllib.loads((ROOT / ".streamlit" / "config.toml").read_text())
+    config = tomllib.loads((ROOT / ".streamlit" / "config.toml").read_text(encoding="utf-8"))
     # The reverse proxy (Caddy, 32 MB) rejects anything larger.
     assert config["server"]["maxUploadSize"] < 32
 
 
 def test_image_contains_every_module_the_app_needs():
-    dockerfile = (ROOT / "Dockerfile").read_text()
+    dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
     for needed in ("app.py", "ui.py", "utils", "data", ".streamlit", "requirements.txt"):
         assert needed in dockerfile, needed
 
 
 def test_image_listens_on_the_given_port():
-    assert "${PORT" in (ROOT / "Dockerfile").read_text()
+    assert "${PORT" in (ROOT / "Dockerfile").read_text(encoding="utf-8")
 
 
 def test_shared_reports_are_served_safely():
-    caddyfile = (ROOT / "deploy" / "caddy" / "Caddyfile").read_text()
+    caddyfile = (ROOT / "deploy" / "caddy" / "Caddyfile").read_text(encoding="utf-8")
     shares = caddyfile[caddyfile.index("s.jlbou.dev {"):caddyfile.index("jlbou.dev, www.jlbou.dev")]
     for needed in ("X-Robots-Tag", 'Referrer-Policy "no-referrer"', "Content-Security-Policy",
                    "default-src 'none'", "frame-ancestors 'none'", "try_files {path}.html", "expired.html"):
@@ -33,15 +33,15 @@ def test_shared_reports_are_served_safely():
 
 def test_static_pages_exist_and_the_app_links_the_privacy_page():
     static = ROOT / "deploy" / "caddy" / "static"
-    assert "expired or was deleted" in (static / "expired.html").read_text()
-    privacy = (static / "privacy.html").read_text()
+    assert "expired or was deleted" in (static / "expired.html").read_text(encoding="utf-8")
+    privacy = (static / "privacy.html").read_text(encoding="utf-8")
     for topic in ("30 days", "never written to disk", "s.jlbou.dev", "Esri"):
         assert topic in privacy, topic
-    assert "csv.jlbou.dev/privacy" in (ROOT / "app.py").read_text()
+    assert "csv.jlbou.dev/privacy" in (ROOT / "app.py").read_text(encoding="utf-8")
 
 
 def _site_block():
-    caddyfile = (ROOT / "deploy" / "caddy" / "Caddyfile").read_text()
+    caddyfile = (ROOT / "deploy" / "caddy" / "Caddyfile").read_text(encoding="utf-8")
     return caddyfile[caddyfile.index("csv.jlbou.dev {"):caddyfile.index("s.jlbou.dev {")]
 
 
@@ -63,9 +63,9 @@ def test_home_page_loads_nothing_from_other_sites():
 
 
 def test_image_contains_the_bridge_and_the_site():
-    dockerfile = (ROOT / "Dockerfile").read_text()
+    dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
     assert "bridge.py" in dockerfile and "COPY website ./website" in dockerfile
-    requirements = (ROOT / "requirements.txt").read_text()
+    requirements = (ROOT / "requirements.txt").read_text(encoding="utf-8")
     for package in ("jinja2", "fastapi", "uvicorn", "python-multipart"):
         assert package in requirements, package
 
@@ -76,12 +76,12 @@ def test_delete_links_point_to_the_analyzer():
 
 
 def test_privacy_page_explains_the_drop_zone():
-    privacy = (ROOT / "deploy" / "caddy" / "static" / "privacy.html").read_text()
+    privacy = (ROOT / "deploy" / "caddy" / "static" / "privacy.html").read_text(encoding="utf-8")
     assert "5 minutes" in privacy and "Community Cloud" not in privacy
 
 
 def test_update_script_runs_the_app_at_app_and_keeps_uploads_in_memory():
-    script = (ROOT / "deploy" / "update.sh").read_text()
+    script = (ROOT / "deploy" / "update.sh").read_text(encoding="utf-8")
     for needed in ("STREAMLIT_SERVER_BASE_URL_PATH=app", "HANDOFF_DIR=/handoff", "type=tmpfs",
                    "--tmpfs /tmp", "127.0.0.1:8080:8080", "127.0.0.1:8081:8081",
                    "uvicorn --factory bridge:make_app", "python -m website.build --out /out",

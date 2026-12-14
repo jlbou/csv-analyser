@@ -12,7 +12,7 @@ def test_nothing_is_written_without_a_path(tmp_path, monkeypatch):
 def test_events_hold_only_counts(tmp_path):
     path = tmp_path / "usage.jsonl"
     log_event("upload", "s1", rows=15236, columns=90, size_bytes=8_388_608, path=str(path))
-    event = json.loads(path.read_text())
+    event = json.loads(path.read_text(encoding="utf-8"))
     assert set(event) == {"ts", "event", "session", "rows", "columns", "mb"}
     assert event["mb"] == 8.0 and event["rows"] == 15236
 

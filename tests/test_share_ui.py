@@ -37,7 +37,7 @@ def test_create_and_delete_a_share_link(shares_dir):
 
     published = list((shares_dir / "public").glob("*.html"))
     assert len(published) == 1
-    assert "Analyze your own CSV" in published[0].read_text()
+    assert "Analyze your own CSV" in published[0].read_text(encoding="utf-8")
     codes = [c.value for c in at.code]
     share_url = next(c for c in codes if "/?delete=" not in c)
     delete_url = next(c for c in codes if "/?delete=" in c)

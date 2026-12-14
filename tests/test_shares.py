@@ -29,7 +29,7 @@ def store(tmp_path, clock):
 
 def test_create_stores_the_report_and_expires_in_30_days(store, clock):
     share = store.create(REPORT, client="1.2.3.0")
-    assert (store.public / f"{share.id}.html").read_text() == REPORT
+    assert (store.public / f"{share.id}.html").read_text(encoding="utf-8") == REPORT
     assert share.expires_at == clock.t + timedelta(days=30)
     assert store.exists(share.id)
 
@@ -44,8 +44,8 @@ def test_delete_key_is_never_stored_in_clear(store, tmp_path):
     share = store.create(REPORT, "c")
     for path in tmp_path.rglob("*"):
         if path.is_file():
-            assert share.delete_key not in path.read_text()
-    meta = json.loads((store.meta / f"{share.id}.json").read_text())
+            assert share.delete_key not in path.read_text(encoding="utf-8")
+    meta = json.loads((store.meta / f"{share.id}.json").read_text(encoding="utf-8"))
     assert set(meta) == {"created", "expires", "bytes", "delete_key_sha256"}
 
 

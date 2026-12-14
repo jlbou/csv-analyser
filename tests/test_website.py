@@ -52,7 +52,7 @@ def site(tmp_path_factory):
 
 @pytest.fixture(scope="module")
 def home(site):
-    return Page((site / "index.html").read_text())
+    return Page((site / "index.html").read_text(encoding="utf-8"))
 
 
 def test_home_page_has_what_search_engines_read(home):
@@ -74,7 +74,7 @@ def test_structured_data_describes_the_tool_and_the_faq(home):
 
 
 def test_the_faq_text_is_in_the_page_itself(site):
-    html = (site / "index.html").read_text()
+    html = (site / "index.html").read_text(encoding="utf-8")
     for question, _ in content.FAQ:
         assert question in html
 
@@ -94,7 +94,7 @@ def test_no_resource_is_loaded_from_another_site(site, home):
             if url and attrs.get("rel") != "canonical":
                 assert url.startswith("/"), url
                 assert (site / url.lstrip("/")).exists(), url
-    css = (site / "static" / "style.css").read_text()
+    css = (site / "static" / "style.css").read_text(encoding="utf-8")
     for url in re.findall(r'url\("?([^")]+)"?\)', css):
         assert url.startswith("/static/") and (site / url.lstrip("/")).exists(), url
 
@@ -102,7 +102,7 @@ def test_no_resource_is_loaded_from_another_site(site, home):
 def test_no_inline_scripts_or_styles(site):
     """The site's Content-Security-Policy allows only files from the site itself."""
     for name in ("index.html", "404.html"):
-        page = Page((site / name).read_text())
+        page = Page((site / name).read_text(encoding="utf-8"))
         assert not [a for t, a in page.tags if "style" in a], name
         for attrs in page.find("script"):
             assert attrs.get("src") or attrs.get("type") == "application/ld+json", name
@@ -113,25 +113,25 @@ def test_sitemap_robots_and_llms_txt(site):
     urls = [loc.text for loc in ET.parse(site / "sitemap.xml").getroot().iter()
             if loc.tag.endswith("loc")]
     assert urls == [f"{SITE}/", f"{SITE}/privacy"]
-    robots = (site / "robots.txt").read_text()
+    robots = (site / "robots.txt").read_text(encoding="utf-8")
     assert f"Sitemap: {SITE}/sitemap.xml" in robots and "Disallow: /app/" in robots
-    llms = (site / "llms.txt").read_text()
+    llms = (site / "llms.txt").read_text(encoding="utf-8")
     assert llms.startswith("# CSV Analyzer\n\n> ") and f"{SITE}/app/" in llms
 
 
 def test_the_404_page_is_not_indexed(site):
-    page = Page((site / "404.html").read_text())
+    page = Page((site / "404.html").read_text(encoding="utf-8"))
     assert page.find("meta", name="robots")[0]["content"] == "noindex"
     assert not page.find("link", rel="canonical")
 
 
 def test_the_font_licence_ships_with_the_font():
     fonts = Path(__file__).resolve().parents[1] / "website" / "static" / "fonts"
-    assert "SIL Open Font License" in (fonts / "LICENSE-schibsted-grotesk").read_text()
+    assert "SIL Open Font License" in (fonts / "LICENSE-schibsted-grotesk").read_text(encoding="utf-8")
 
 
 def test_the_product_name_is_spelled_one_way(site):
     for path in site.rglob("*"):
         if path.suffix in {".html", ".txt", ".xml", ".js", ".css"}:
-            text = path.read_text()
+            text = path.read_text(encoding="utf-8")
             assert "CSV Analyser" not in text and "analyser" not in text.replace("csv-analyser", ""), path
