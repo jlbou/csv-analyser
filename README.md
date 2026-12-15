@@ -1,124 +1,103 @@
 # CSV Analyzer
 
-A web tool that takes any CSV file and produces an instant statistical summary, data quality checks and charts chosen for each column's type, without writing a single line of code. Python on the server (pandas, FastAPI, pages rendered with Jinja2), interactive Vega-Lite charts in the browser. Built as a portfolio piece to demonstrate data analysis, data visualization, and web development with Python.
+Open a CSV file and get, in seconds and without writing code: what each column is, what is wrong with the data, and interactive charts of what matters. It runs on your own computer, so the data never leaves it. It also writes a single-file HTML report you can send to anyone.
 
-Try it at **[csv.jlbou.dev](https://csv.jlbou.dev)**.
+![The analysis of the sample file: columns and their types, summary, data quality checks and what moves with the chosen column](docs/screenshots/overview.png)
 
-## Features
+Try it online first at **[csv.jlbou.dev](https://csv.jlbou.dev)** (files up to 30 MB, deleted 30 minutes after your last click).
 
-- **Upload or try the sample**: drop a CSV (on the home page or the analyzer), or open the sample dataset (`data/clients_purchases.csv`). The page appears at once and fills in as each step finishes; the file is processed in the background and gzip-compressed by the browser before it is sent when it can.
-- **Any CSV in**: separator (`,` `;` tab `|`) and encoding (UTF-8, Windows-1252, Latin-1) are detected automatically, so files exported from a Spanish/European Excel work as-is. Compressed `.csv.gz` files are accepted too.
-- **Column type detection**: every column is classified as numeric, categorical, datetime, identifier or free text. Decimal commas (`1.234,5`), prices with currency symbols (`$1,234.00`, `12 €`), percentages (`95%`), day-first dates (`25/12/2023`), codes with leading zeros (`08001`), URLs and repeated ids (`host_id`) are handled. Wrong guesses can be corrected from the app.
-- **Data quality report**: empty, constant and mostly-empty columns, duplicated rows, and values that break a column's scale (an 11,245 $ night, a flat with 127 beds, a 0 in a 1–5 rating).
-- **Focus column**: pick the number you want to explain (a price, a sales total; often guessed from the column name) and the app ranks what moves with it.
-- **Map**: when the data has latitude/longitude, points are drawn on a map, coloured by the focus column, with a legend of the real value ranges.
-- **HTML report**: one self-contained file (summary, data quality, focus charts, correlation, an interactive map and the most relevant columns) that can be emailed. Its charts are the same interactive ones as in the app. Everything is embedded, including the chart libraries ([Vega](https://vega.github.io), BSD-3-Clause) and the map library ([Leaflet](https://leafletjs.com), BSD-2-Clause), in `utils/vendor/`; only the map's background tiles need internet, and offline the points still show. Identifier columns (emails, phones, ids) never show values in the report.
-- **Automatic summary**: row/column counts, duplicate count, missing values per column, and descriptive statistics.
-- **Column inspector**: pick any column and see its data type, unique values and most frequent values, plus mean/median/mode for numbers and first/last date for dates.
-- **Interactive charts chosen by column type, not by column name** (Vega-Lite via Altair: tooltips on every bar and point, zoom on time lines), in one consistent, colour-checked style (one series colour, hairline grid, values printed on the bars, a one-line reading guide under every title):
-  - numeric → histogram + boxplot (a long tail beyond the 99th percentile is cut and reported in the subtitle); categorical → most frequent values; date → rows over time
-  - **Relationships**: pick a numeric value, a categorical or date column to group by, and an aggregation (mean, sum, median, count)
-  - **Correlation** heatmap (Spearman) when there are two or more numeric columns; with many columns, the 15 most related to the focus column
-  - Long category lists are cut to the top 15, and the time period (day/month/year) adapts to the date range
-- **Colour palettes**: five two-hue palettes, checked for colour-blind readers, for the charts, the map and the report.
-- **Graceful error handling**: empty, malformed or oversized files and values that can't be converted show a clear message instead of crashing the app.
-- **Fast on a small server**: what doesn't depend on the visitor's choices (summary, checks, correlations) is computed once per analysis and kept; finished charts are kept by their inputs, so going back to an earlier choice is immediate.
+## Why another one
 
-## Project structure
+There are good open-source profiling libraries for people who write Python in notebooks. This is for the moment before that, or instead of it: someone has a file and wants to know what is in it.
 
-```
-csv-analyser/
-├── csv_analyzer/                 # The Python package (pip install .)
-│   ├── web/                      # The analyzer at /app (FastAPI + Jinja2)
-│   │   ├── app.py                # Routes, background processing, upload limits, Content-Security-Policy
-│   │   ├── store.py              # Analyses kept between clicks (parquet in a memory-only folder)
-│   │   ├── facts.py              # Results kept per analysis: summary, checks, correlations, finished cards
-│   │   ├── views.py, charts.py   # What each page and card shows
-│   │   ├── strings.py            # Every word of the interface, ready for translation
-│   │   └── templates/            # Pages and the parts refreshed on their own
-│   ├── website/                  # Product site at csv.jlbou.dev: templates, styles and scripts, build script
-│   ├── utils/
-│   │   ├── loader.py             # CSV loading: separator/encoding detection, clear errors
-│   │   ├── types.py              # Column type inference and conversion
-│   │   ├── quality.py            # Data quality report
-│   │   ├── analysis.py           # Summary statistics and column inspection
-│   │   ├── choices.py            # Default columns for each chart
-│   │   ├── vl_charts.py          # Interactive charts, shared by the analyzer and the report (Vega-Lite/Altair)
-│   │   ├── chart_helpers.py      # Palettes, number formatting, correlation, colour bins
-│   │   ├── report.py             # Self-contained HTML report
-│   │   ├── usage.py              # Anonymous usage counts (only where USAGE_LOG is set)
-│   │   ├── shares.py             # Share links: store reports for 30 days (only where SHARES_DIR is set)
-│   │   └── vendor/               # Leaflet 1.9.4 and Vega/Vega-Lite/vega-embed + licenses, embedded in the report
-│   └── data/clients_purchases.csv  # Sample dataset
-├── tests/                        # pytest suite
-├── docs/                         # Architecture decisions and the VPS deployment guide
-├── deploy/                       # Server configuration: Caddyfile, static pages, clean-up timer, update script
-├── pyproject.toml                # Package metadata and dependencies (lower bounds)
-├── Dockerfile                    # The server image: the analyzer and the site build
-├── requirements.txt              # Exact versions for the server image
-└── requirements-dev.txt          # The same + test dependencies
+- **Messy files work as they are.** Separator (`,` `;` tab `|`) and encoding (UTF-8, Windows-1252, Latin-1) are detected. So are decimal commas (`1.234,5`), prices with currency symbols (`$1,234.00`, `12 €`), percentages, day-first dates (`25/12/2023`), codes with leading zeros (`08001`) and ids. An export from a Spanish or German Excel needs no settings.
+- **Problems are written as sentences**, such as "rating: 30.0% missing", "price: 3 value(s) above 3× the 99th percentile (max 11,245, p99 980)" or "8 empty columns, with no value at all: …". Not a wall of statistics to interpret.
+- **No code, no notebook.** One command opens it in the browser; choices are dropdowns.
+- **A report anyone can open.** One HTML file with everything embedded (charts, map, fonts). It works offline, except for the map's background, and identifier columns (emails, phones, ids) never show their values.
+
+## Install
+
+Python 3.12 or newer. With [pipx](https://pipx.pypa.io), which keeps it apart from your other Python packages:
+
+```bash
+pipx install git+https://github.com/jlbou/csv-analyser.git
 ```
 
-## Requirements
+Or with pip, in a virtual environment: `pip install git+https://github.com/jlbou/csv-analyser.git`.
 
-- Python 3.12 or newer
-- Dependencies (installed by pip, listed in `pyproject.toml`): `pandas`, `numpy`, `altair`, `fastapi`, `uvicorn`, `jinja2`, `pyarrow`
+## Use
 
-## Installation
+```bash
+csv-analyzer                       # opens the analyzer in your browser
+csv-analyzer report sales.csv      # writes sales_report.html here, without opening anything
+```
+
+The analyzer listens only on your computer (`127.0.0.1`, port 8765 or the next free one). It accepts files up to 500 MB (`--max-mb` to change it) and deletes its analyses when you stop it with Ctrl+C. Only the map's background tiles come from the internet.
+
+`report` chooses the same charts as the analyzer. Steer it with options:
+
+```bash
+csv-analyzer report sales.csv --focus total --group region --agg sum --palette teal -o reports/sales.html
+```
+
+It prints the report's path on its own line (handy in scripts) and any values that could not be read on stderr. `csv-analyzer --help` and `csv-analyzer report --help` list everything.
+
+## What you get
+
+- **Columns and their types**: numeric, category, date, identifier or text, with an example value. A wrong guess can be changed, and the page says how many values could not be converted.
+- **Summary and data quality**: rows, columns, duplicated rows. Empty, constant and mostly empty columns. Values that break a column's scale (an 11,245 $ night, a flat with 127 beds, a 0 in a 1–5 rating).
+- **What moves with a number**: pick what you want to explain (often guessed from the names: price, total, sales…) and see the columns that rise and fall with it.
+- **Compare**: a value by group (city, month…) as a mean, sum, median or count.
+- **Column details**: statistics and a chart chosen by the column's type (distribution with outliers, most frequent values, rows over time).
+- **Correlation** between numeric columns. With many, the 15 most related to your focus.
+- **Map** when there are latitude and longitude columns, coloured by your focus.
+- **Five colour palettes**, checked for colour-blind readers, for the charts, the map and the report.
+
+| | |
+|---|---|
+| ![Column details: statistics and the distribution of a numeric column](docs/screenshots/column-details.png) | ![Compare: the mean of a value by city](docs/screenshots/compare.png) |
+
+## Privacy
+
+Running on your computer, nothing is sent anywhere. There is no telemetry and no account. The online version keeps a file only while it is analysed and the analysis for 30 minutes after your last click, in memory. It never writes files to disk ([privacy page](https://csv.jlbou.dev/privacy)).
+
+## Known limitations
+
+- Type detection is heuristic: value patterns plus a few column-name hints (`id`, `code`, `postal`, `phone`…). It can be wrong, which is why types are editable.
+- `1,234` is read as 1.234 (decimal comma), not 1234. Columns that mix both styles can be misread.
+- Separator and encoding detection can fail on unusual files, and there is no manual override yet.
+- Column types are guessed from a 5,000-row sample. Big files take time: on a laptop, a 40 MB, 90-column file takes a few seconds.
+- Time charts don't flag incomplete periods: if the data ends mid-month, the last point covers part of that month.
+- Identifier and free-text columns get no chart.
+- "Extreme values" (more than 3× the 99th percentile, zeros or negatives where the rest has none) point at values worth checking, not confirmed errors.
+
+## Development
 
 ```bash
 git clone https://github.com/jlbou/csv-analyser.git
 cd csv-analyser
-pip install .
-```
-
-## Usage
-
-```bash
-csv-analyzer                       # opens the analyzer in your browser, running on this computer
-csv-analyzer report sales.csv      # writes sales_report.html, without opening anything
-csv-analyzer report sales.csv --focus total --palette teal -o out/report.html
-csv-analyzer --help
-```
-
-Running on your own computer, files up to 500 MB are accepted (`--max-mb` to change it), nothing is sent anywhere, and the analyses are deleted when you stop it (Ctrl+C). Only the map's background tiles come from the internet.
-
-To run it as the public server does: `ANALYSES_DIR=analyses uvicorn --factory csv_analyzer.web.app:make_app --port 8082` (see [docs/deploy-vps.md](docs/deploy-vps.md)). To build the product site (the home page) as static files: `python -m csv_analyzer.website.build --out site`.
-
-## Design decisions
-
-The reasons behind the main technical choices are recorded as short Architecture Decision Records in [`docs/adr/`](docs/adr/README.md).
-
-## Running tests
-
-```bash
-pip install -r requirements-dev.txt
+pip install -e ".[test]"
 pytest
 ```
 
-Any CSV with a header row works. After uploading, check the **Columns** list: if a column was detected wrongly (e.g. a numeric code treated as a quantity), change its type and the whole analysis updates.
+```
+csv_analyzer/
+├── cli.py          # the csv-analyzer command
+├── utils/          # loading, type detection, quality checks, statistics, charts (Vega-Lite via Altair), the report
+├── web/            # the analyzer: FastAPI routes, background processing, pages (Jinja2), interface texts
+├── website/        # the product site at csv.jlbou.dev, built as static files
+└── data/           # the sample file
+tests/              # pytest suite
+docs/               # architecture decisions (docs/adr) and how the public server is run
+deploy/             # the public server's configuration (Caddy, systemd, update script)
+```
 
-## Known limitations
+The pages are rendered on the server and charts are drawn in the browser by Vega. Why it is built this way, and why it is no longer Streamlit, is in the [architecture decision records](docs/adr/README.md). To run your own public instance as [csv.jlbou.dev](https://csv.jlbou.dev) does (Docker behind Caddy on a small VPS), see [docs/deploy-vps.md](docs/deploy-vps.md).
 
-This is a portfolio/demo project, not a production tool. A few trade-offs worth mentioning:
+## Contributing
 
-- Type detection is heuristic: it uses value patterns plus a few column-name hints (`id`, `code`, `postal`, `phone`...). It can be wrong, which is why types are editable.
-- A number written as `1,234` is read as 1.234 (decimal comma), not 1234 (English thousands separator). Columns that mix both styles can be misread.
-- Time charts don't flag incomplete periods: if the data ends mid-month, the last point covers only part of that month.
-- Identifier and free-text columns get no chart (there is no meaningful one without text analysis).
-- Analyses are kept in the server's memory for 30 minutes after the last click: an open page left longer must upload the file again. On the 2-core server a 15,000-row, 80-column file takes about 10 seconds to process and about a second for each change of choice.
-- Separator and encoding are detected automatically (`,` `;` tab `|`; UTF-8, Windows-1252, Latin-1), but detection can be wrong on unusual files, and there is no manual override yet. Uploads are limited to 30 MB (compress bigger files with gzip) and to 50 MB once decompressed (a 40 MB, 90-column file takes a few seconds; column types are guessed from a 5,000-row sample).
-- "Extreme values" are a heuristic (more than 3× the 99th percentile, zeros or negatives where the rest of the column has none). They point at values worth checking, not at confirmed errors.
-- The pages and routes have automated tests (FastAPI's test client), but what the browser scripts do (charts, map, partial refreshes) is checked by hand.
-
-## Deployment
-
-**[csv.jlbou.dev](https://csv.jlbou.dev)** is a static product site with a drop zone; the analyzer is at [csv.jlbou.dev/app](https://csv.jlbou.dev/app/). Until December 2026 it was a Streamlit app; why it was replaced by server-rendered pages: [ADR-0003](docs/adr/0003-replace-streamlit-with-server-rendered-pages.md). Both run on a VPS, in Docker, behind Caddy for HTTPS (why: [ADR-0002](docs/adr/0002-host-the-container-on-a-vps-instead-of-cloud-run.md); how: [docs/deploy-vps.md](docs/deploy-vps.md)).
-
-There, a prepared report can also be shared as a link for 30 days (read-only, deletable by whoever created it). What the site keeps and for how long: [privacy page](https://csv.jlbou.dev/privacy).
-
-It keeps anonymous usage counts (visits, uploads and reports, with the number of rows, columns and MB; never file names or contents, no cookies): see `utils/usage.py` and [docs/deploy-vps.md](docs/deploy-vps.md#usage-statistics).
+Issues are welcome, especially a CSV that is read wrongly. Attach a few rows, with anything private removed. For a pull request, keep it small and add a test that fails without the change. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 
-This project is available for portfolio/demonstration purposes.
+[MIT](LICENSE). The package includes, unchanged, [Vega, Vega-Lite and vega-embed](https://vega.github.io) (BSD-3-Clause), [Leaflet](https://leafletjs.com) (BSD-2-Clause) and the [Schibsted Grotesk](https://github.com/schibsted/schibsted-grotesk) font (SIL Open Font License); their licences are next to them in the package.
