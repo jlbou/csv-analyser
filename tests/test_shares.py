@@ -3,8 +3,8 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from utils import shares
-from utils.shares import RateLimiter, ShareError, ShareStore
+from csv_analyzer.utils import shares
+from csv_analyzer.utils.shares import RateLimiter, ShareError, ShareStore
 
 REPORT = "<!DOCTYPE html><html><body>report</body></html>"
 

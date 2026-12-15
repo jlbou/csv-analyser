@@ -17,7 +17,7 @@ sudo docker volume inspect csv-analyses >/dev/null 2>&1 || \
 
 # Product site: static files that Caddy serves from /srv/site.
 sudo install -d -o 10001 -g 10001 "$DATA/site"
-sudo docker run --rm -v "$DATA/site:/out" "$IMAGE" python -m website.build --out /out
+sudo docker run --rm -v "$DATA/site:/out" "$IMAGE" python -m csv_analyzer.website.build --out /out
 
 # Only this container is managed here. The Streamlit analyzer (csv-analyser) and the upload
 # bridge (csv-bridge) that came before are removed by hand once the switch is checked

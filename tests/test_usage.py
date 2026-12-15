@@ -1,6 +1,6 @@
 import json
 
-from utils.usage import log_event, summarize
+from csv_analyzer.utils.usage import log_event, summarize
 
 
 def test_nothing_is_written_without_a_path(tmp_path, monkeypatch):

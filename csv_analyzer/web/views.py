@@ -7,13 +7,13 @@ from dataclasses import dataclass
 
 import pandas as pd
 
-from utils.analysis import get_summary, guess_focus
-from utils.quality import format_number, issue_sentences, quality_report
-from utils.types import ColumnType
-from utils.chart_helpers import palette, DEFAULT_PALETTE, NEUTRAL, PALETTES, using_palette
-from web import charts
-from web.facts import facts_for
-from web.store import STEPS, Analysis, Progress, TypeChange
+from csv_analyzer.utils.analysis import get_summary, guess_focus
+from csv_analyzer.utils.quality import format_number, issue_sentences, quality_report
+from csv_analyzer.utils.types import ColumnType
+from csv_analyzer.utils.chart_helpers import palette, DEFAULT_PALETTE, NEUTRAL, PALETTES, using_palette
+from csv_analyzer.web import charts
+from csv_analyzer.web.facts import facts_for
+from csv_analyzer.web.store import STEPS, Analysis, Progress, TypeChange
 
 STAT_ROWS = ["mean", "std", "min", "25%", "50%", "75%", "max"]
 COLUMNS_SHOWN = 12   # the rest of the column list folds away under "Show all"

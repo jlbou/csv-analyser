@@ -21,11 +21,11 @@ from pathlib import Path
 
 import pandas as pd
 
-from utils import chart_helpers as charts
-from utils import vl_charts
-from utils.analysis import get_summary
-from utils.quality import format_number, issue_sentences, quality_report
-from utils.types import ColumnType
+from csv_analyzer.utils import chart_helpers as charts
+from csv_analyzer.utils import vl_charts
+from csv_analyzer.utils.analysis import get_summary
+from csv_analyzer.utils.quality import format_number, issue_sentences, quality_report
+from csv_analyzer.utils.types import ColumnType
 
 MAX_COLUMN_CHARTS = 12
 MAX_CATEGORIES_FOR_CHART = 50   # a "top 15 of 14,387 titles" chart says nothing

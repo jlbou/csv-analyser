@@ -1,6 +1,6 @@
 from pandas.api.types import is_datetime64_any_dtype, is_numeric_dtype
 
-from utils.types import name_tokens
+from csv_analyzer.utils.types import name_tokens
 
 # Words that usually name the column people want to explain, most telling first.
 FOCUS_NAME_HINTS = ["total", "revenue", "sales", "amount", "price", "cost", "income", "salary"]

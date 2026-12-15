@@ -1,7 +1,7 @@
 """Draw the picture shown when a link to the site is shared (Open Graph, 1200 x 630).
 
 Run by hand when the design or the wording changes, and commit the result:
-    python -m website.make_og_image
+    python -m csv_analyzer.website.make_og_image
 Needs Pillow (not a runtime dependency: the site build only copies the PNG).
 """
 from pathlib import Path

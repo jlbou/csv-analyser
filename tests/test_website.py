@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from website import content
-from website.build import build
+from csv_analyzer.website import content
+from csv_analyzer.website.build import build
 
 SITE = "https://csv.jlbou.dev"
 
@@ -126,7 +126,7 @@ def test_the_404_page_is_not_indexed(site):
 
 
 def test_the_font_licence_ships_with_the_font():
-    fonts = Path(__file__).resolve().parents[1] / "website" / "static" / "fonts"
+    fonts = Path(__file__).resolve().parents[1] / "csv_analyzer" / "website" / "static" / "fonts"
     assert "SIL Open Font License" in (fonts / "LICENSE-schibsted-grotesk").read_text(encoding="utf-8")
 
 

@@ -3,12 +3,12 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from utils.analysis import get_summary
-from utils.chart_helpers import spearman_with
-from utils.loader import load_csv
-from utils.types import ColumnType
-from web import facts
-from web.store import AnalysisStore
+from csv_analyzer.utils.analysis import get_summary
+from csv_analyzer.utils.chart_helpers import spearman_with
+from csv_analyzer.utils.loader import load_csv
+from csv_analyzer.utils.types import ColumnType
+from csv_analyzer.web import facts
+from csv_analyzer.web.store import AnalysisStore
 
 
 @pytest.fixture
@@ -57,8 +57,8 @@ def test_only_a_few_analyses_are_kept(analysis):
 
 def test_a_coordinate_as_main_column_with_many_numbers(tmp_path):
     """Latitude is left out of the heatmap; choosing it as the main column used to fail."""
-    from web import charts, views
-    from web.strings import translator
+    from csv_analyzer.web import charts, views
+    from csv_analyzer.web.strings import translator
 
     rng = np.random.default_rng(2)
     n = 400
@@ -70,7 +70,7 @@ def test_a_coordinate_as_main_column_with_many_numbers(tmp_path):
     for kept in (True, False):  # with and without the kept results
         facts._facts.items.clear()
         if not kept:
-            from utils.choices import heatmap_columns
+            from csv_analyzer.utils.choices import heatmap_columns
             numeric = [c for c in a.df.columns if c.startswith("n")]
             assert len(heatmap_columns(a.df, numeric, "latitude")) == 15
         context = views.page_context(store.get(a.id), translator(), view=charts.View(focus="latitude"))
@@ -78,8 +78,8 @@ def test_a_coordinate_as_main_column_with_many_numbers(tmp_path):
 
 
 def test_cards_are_reused_only_when_their_inputs_match(analysis):
-    from web import charts, views
-    from web.strings import translator
+    from csv_analyzer.web import charts, views
+    from csv_analyzer.web.strings import translator
 
     store, a = analysis
     t = translator()

@@ -175,10 +175,10 @@ def _write_atomic(path: Path, data: bytes) -> None:
 
 
 def main(argv: list[str]) -> None:
-    """python -m utils.shares purge  (run daily by the server)."""
+    """python -m csv_analyzer.utils.shares purge  (run daily by the server)."""
     store = store_from_env()
     if store is None or argv[1:] != ["purge"]:
-        print("Usage: SHARES_DIR=/path python -m utils.shares purge")
+        print("Usage: SHARES_DIR=/path python -m csv_analyzer.utils.shares purge")
         return
     removed = store.purge_expired()
     print(f"Removed {removed} expired link(s); {store.used_bytes() / 1_048_576:.1f} MB in use.")

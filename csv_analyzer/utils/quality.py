@@ -4,7 +4,7 @@ Works on already-typed data (see utils.types).
 """
 import pandas as pd
 
-from utils.types import ColumnType
+from csv_analyzer.utils.types import ColumnType
 
 MOSTLY_EMPTY_RATIO = 0.5
 # A value is "extreme" when it breaks the column's scale: more than this many

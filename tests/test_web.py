@@ -7,12 +7,12 @@ import re
 import pytest
 from fastapi.testclient import TestClient
 
-from utils.loader import load_csv
-from utils.types import ColumnType
-from web.app import SAMPLE, create_app
-from web.store import AnalysisStore
-from web.strings import STRINGS, translator
-from web.views import STAT_ROWS, page_context
+from csv_analyzer.utils.loader import load_csv
+from csv_analyzer.utils.types import ColumnType
+from csv_analyzer.web.app import SAMPLE, create_app
+from csv_analyzer.web.store import AnalysisStore
+from csv_analyzer.web.strings import STRINGS, translator
+from csv_analyzer.web.views import STAT_ROWS, page_context
 
 # 21 rows: one price that isn't a number still leaves the column numeric (95% rule).
 ROWS = [("Vigo" if i % 2 else "Lugo", f"{10 + i},5", f"2024-01-{i + 1:02d}") for i in range(20)]
@@ -240,8 +240,8 @@ def test_the_page_answers_at_once_and_fills_in(store):
 
 
 def test_known_columns_show_before_the_types(store):
-    from web.views import progress_context
-    from web.store import Progress
+    from csv_analyzer.web.views import progress_context
+    from csv_analyzer.web.store import Progress
     context = progress_context(Progress("x" * 22, "types", "p.csv", rows=1000, columns=["a", "b"]), translator())
     assert [c["name"] for c in context["columns"]] == ["a", "b"] and context["rows"] == "1,000"
     assert [s["state"] for s in context["steps"]] == ["done", "now", "later"]
@@ -268,7 +268,7 @@ def test_long_lists_fold_away(client):
 
 
 def page_context_of(store, file_id):
-    from web.views import progress_context
+    from csv_analyzer.web.views import progress_context
     return progress_context(store.progress(file_id), translator())
 
 
@@ -282,7 +282,7 @@ def test_the_column_card_starts_on_the_column_people_want_to_explain(client):
 
 
 def test_guess_focus_prefers_exact_names_then_words():
-    from utils.analysis import guess_focus
+    from csv_analyzer.utils.analysis import guess_focus
     assert guess_focus(["age", "price", "total_purchase"]) == "price"  # an exact name wins
     assert guess_focus(["age", "unit_price", "total_purchase"]) == "total_purchase"
     assert guess_focus(["age", "price"]) == "price"
@@ -337,7 +337,7 @@ def test_changing_types_of_an_unknown_analysis(client):
 
 def test_only_the_changed_column_is_converted_again(store, monkeypatch):
     created = create(store)
-    import web.store as module
+    import csv_analyzer.web.store as module
     seen = []
     real = module.apply_types
     monkeypatch.setattr(module, "apply_types", lambda raw, types: (seen.append(list(raw.columns)), real(raw, types))[1])
@@ -447,7 +447,7 @@ def test_static_assets_resolve_with_versions(client):
 
 
 def test_the_chosen_palette_colours_every_chart(client):
-    from utils.chart_helpers import PALETTES
+    from csv_analyzer.utils.chart_helpers import PALETTES
     location, page = open_bcn(client, "?palette=green")
     assert 'value="green" checked' in page.text
     found = specs(page.text)
@@ -464,7 +464,7 @@ def test_the_chosen_palette_colours_every_chart(client):
 
 @pytest.fixture
 def full_client(tmp_path, monkeypatch):
-    from utils.shares import ShareStore
+    from csv_analyzer.utils.shares import ShareStore
     usage = tmp_path / "usage.jsonl"
     monkeypatch.setenv("USAGE_LOG", str(usage))
     store = AnalysisStore(tmp_path / "analyses")
@@ -475,7 +475,7 @@ def full_client(tmp_path, monkeypatch):
 
 
 def test_the_report_matches_the_page(full_client):
-    from utils.chart_helpers import PALETTES
+    from csv_analyzer.utils.chart_helpers import PALETTES
     location, page = open_bcn(full_client, "?palette=violet&focus=reviews")
     assert 'id="download-report"' in page.text and "report?" in page.text
     report = full_client.get(location + "/report?palette=violet&focus=reviews")
@@ -534,7 +534,7 @@ def test_uploads_and_visits_are_counted_without_names(full_client):
 
 def test_a_bug_while_processing_ends_the_wait_with_an_error(client, monkeypatch, caplog):
     import logging
-    import web.store as module
+    import csv_analyzer.web.store as module
     caplog.set_level(logging.ERROR, logger="uvicorn.error")
     monkeypatch.setattr(module, "infer_column_types", lambda raw: 1 / 0)
     response = client.post("/app/analyses", files={"file": ("prices.csv", CSV, "text/csv")})
@@ -562,7 +562,7 @@ def test_a_moment_of_access_denied_is_retried(store, monkeypatch):
 
 
 def test_one_visitor_can_send_only_so_many_files_an_hour(store):
-    from utils.shares import RateLimiter
+    from csv_analyzer.utils.shares import RateLimiter
     with TestClient(create_app(store, limiter=RateLimiter(limit=2)), follow_redirects=False) as client:
         me = {"X-Forwarded-For": "203.0.113.7"}
         for _ in range(2):

@@ -1,7 +1,7 @@
 import pandas as pd
 import pytest
 
-from utils import chart_helpers as helpers
+from csv_analyzer.utils import chart_helpers as helpers
 
 
 @pytest.mark.parametrize("start, end, expected", [

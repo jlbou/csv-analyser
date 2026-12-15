@@ -4,8 +4,8 @@ Plain functions of the typed data and its column types; no user interface here.
 """
 import pandas as pd
 
-from utils.chart_helpers import MAX_HEATMAP_COLUMNS, TOP_N, spearman_with
-from utils.types import ColumnType
+from csv_analyzer.utils.chart_helpers import MAX_HEATMAP_COLUMNS, TOP_N, spearman_with
+from csv_analyzer.utils.types import ColumnType
 
 CHARTABLE = {ColumnType.NUMERIC, ColumnType.CATEGORICAL, ColumnType.DATETIME}
 

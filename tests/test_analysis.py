@@ -1,7 +1,7 @@
 import pandas as pd
 import pytest
 
-from utils.analysis import get_summary, get_column_info
+from csv_analyzer.utils.analysis import get_summary, get_column_info
 
 
 @pytest.fixture

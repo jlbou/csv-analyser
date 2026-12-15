@@ -2,7 +2,7 @@ import io
 
 import pytest
 
-from utils.loader import CSVLoadError, load_csv
+from csv_analyzer.utils.loader import CSVLoadError, load_csv
 
 
 def test_comma_separated():
@@ -76,7 +76,7 @@ def test_gzip_file():
 
 def test_gzip_bomb_is_rejected(monkeypatch):
     import gzip
-    import utils.loader as loader
+    import csv_analyzer.utils.loader as loader
     monkeypatch.setattr(loader, "MAX_FILE_BYTES", 1000)
     bomb = gzip.compress(b"a,b\n" + b"1,2\n" * 10_000)  # small compressed, 40 KB decompressed
     assert len(bomb) < 1000

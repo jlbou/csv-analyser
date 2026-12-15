@@ -27,57 +27,58 @@ Try it at **[csv.jlbou.dev](https://csv.jlbou.dev)**.
 ## Project structure
 
 ```
-CSV Analyzer/
-├── web/                      # The analyzer at /app (FastAPI + Jinja2)
-│   ├── app.py                # Routes, background processing, upload limits, Content-Security-Policy
-│   ├── store.py              # Analyses kept between clicks (parquet in a memory-only folder)
-│   ├── facts.py              # Results kept per analysis: summary, checks, correlations, finished cards
-│   ├── views.py, charts.py   # What each page and card shows
-│   ├── strings.py            # Every word of the interface, ready for translation
-│   └── templates/            # Pages and the parts refreshed on their own
-├── website/                  # Product site at csv.jlbou.dev: templates, styles and scripts, build script
-├── utils/
-│   ├── loader.py             # CSV loading: separator/encoding detection, clear errors
-│   ├── types.py              # Column type inference and conversion
-│   ├── quality.py            # Data quality report
-│   ├── analysis.py           # Summary statistics and column inspection
-│   ├── vl_charts.py          # Interactive charts, shared by the app and the report (Vega-Lite/Altair)
-│   ├── chart_helpers.py      # Palette, number formatting, correlation, colour bins
-│   ├── report.py             # Self-contained HTML report
-│   ├── usage.py              # Anonymous usage counts (only where USAGE_LOG is set)
-│   ├── shares.py             # Share links: store reports for 30 days (only where SHARES_DIR is set)
-│   ├── choices.py            # Default columns for each chart
-│   └── vendor/               # Leaflet 1.9.4 and Vega/Vega-Lite/vega-embed + licenses, embedded in the report
-├── data/
-│   └── clients_purchases.csv # Sample dataset
-├── tests/                    # pytest suite
-├── docs/                     # Architecture decisions and the VPS deployment guide
-├── deploy/                   # Server configuration: Caddyfile, static pages, clean-up timer, update script
-├── Dockerfile                # One image: the analyzer and the site build
-├── requirements.txt          # Pinned runtime dependencies
-└── requirements-dev.txt      # Runtime + test dependencies
+csv-analyser/
+├── csv_analyzer/                 # The Python package (pip install .)
+│   ├── web/                      # The analyzer at /app (FastAPI + Jinja2)
+│   │   ├── app.py                # Routes, background processing, upload limits, Content-Security-Policy
+│   │   ├── store.py              # Analyses kept between clicks (parquet in a memory-only folder)
+│   │   ├── facts.py              # Results kept per analysis: summary, checks, correlations, finished cards
+│   │   ├── views.py, charts.py   # What each page and card shows
+│   │   ├── strings.py            # Every word of the interface, ready for translation
+│   │   └── templates/            # Pages and the parts refreshed on their own
+│   ├── website/                  # Product site at csv.jlbou.dev: templates, styles and scripts, build script
+│   ├── utils/
+│   │   ├── loader.py             # CSV loading: separator/encoding detection, clear errors
+│   │   ├── types.py              # Column type inference and conversion
+│   │   ├── quality.py            # Data quality report
+│   │   ├── analysis.py           # Summary statistics and column inspection
+│   │   ├── choices.py            # Default columns for each chart
+│   │   ├── vl_charts.py          # Interactive charts, shared by the analyzer and the report (Vega-Lite/Altair)
+│   │   ├── chart_helpers.py      # Palettes, number formatting, correlation, colour bins
+│   │   ├── report.py             # Self-contained HTML report
+│   │   ├── usage.py              # Anonymous usage counts (only where USAGE_LOG is set)
+│   │   ├── shares.py             # Share links: store reports for 30 days (only where SHARES_DIR is set)
+│   │   └── vendor/               # Leaflet 1.9.4 and Vega/Vega-Lite/vega-embed + licenses, embedded in the report
+│   └── data/clients_purchases.csv  # Sample dataset
+├── tests/                        # pytest suite
+├── docs/                         # Architecture decisions and the VPS deployment guide
+├── deploy/                       # Server configuration: Caddyfile, static pages, clean-up timer, update script
+├── pyproject.toml                # Package metadata and dependencies (lower bounds)
+├── Dockerfile                    # The server image: the analyzer and the site build
+├── requirements.txt              # Exact versions for the server image
+└── requirements-dev.txt          # The same + test dependencies
 ```
 
 ## Requirements
 
-- Python 3.12 (pinned in `.python-version`)
-- Dependencies pinned in `requirements.txt`: `pandas`, `numpy`, `altair`, `fastapi`, `uvicorn`, `jinja2`, `pyarrow`
+- Python 3.12 or newer
+- Dependencies (installed by pip, listed in `pyproject.toml`): `pandas`, `numpy`, `altair`, `fastapi`, `uvicorn`, `jinja2`, `pyarrow`
 
 ## Installation
 
 ```bash
-git clone <repo-url>
-cd "CSV Analyzer"
-pip install -r requirements.txt
+git clone https://github.com/jlbou/csv-analyser.git
+cd csv-analyser
+pip install .
 ```
 
 ## Usage
 
 ```bash
-ANALYSES_DIR=analyses uvicorn --factory web.app:make_app --port 8082
+ANALYSES_DIR=analyses uvicorn --factory csv_analyzer.web.app:make_app --port 8082
 ```
 
-The analyzer is then at `http://localhost:8082/app/`. To build the product site (the home page) as static files: `python -m website.build --out site`.
+The analyzer is then at `http://localhost:8082/app/`. To build the product site (the home page) as static files: `python -m csv_analyzer.website.build --out site`.
 
 ## Design decisions
 

@@ -65,7 +65,7 @@ def summarize(lines) -> list[dict]:
 
 
 def main(argv: list[str]) -> None:
-    """python -m utils.usage [file]: a table per day."""
+    """python -m csv_analyzer.utils.usage [file]: a table per day."""
     path = argv[1] if len(argv) > 1 else os.environ.get(ENV_VAR)
     if not path or not os.path.exists(path):
         print("No usage log yet.")

@@ -1,6 +1,6 @@
 """Build the static product site served by Caddy at csv.jlbou.dev.
 
-    python -m website.build --out /path/to/folder
+    python -m csv_analyzer.website.build --out /path/to/folder
 
 Writes the landing page, a 404 page, sitemap.xml, robots.txt, llms.txt and the static
 assets. Everything is plain files: crawlers and AI assistants get the full text without
@@ -16,7 +16,7 @@ from pathlib import Path
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
-from website import content
+from csv_analyzer.website import content
 
 HERE = Path(__file__).resolve().parent
 SITE_URL = os.environ.get("SITE_URL", "https://csv.jlbou.dev").rstrip("/")

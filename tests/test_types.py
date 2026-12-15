@@ -1,7 +1,7 @@
 import pandas as pd
 import pytest
 
-from utils.types import ColumnType, apply_types, infer_column_type, to_datetime, to_number
+from csv_analyzer.utils.types import ColumnType, apply_types, infer_column_type, to_datetime, to_number
 
 
 def s(*values):
@@ -149,7 +149,7 @@ def test_repeated_id_with_many_values_is_an_identifier():
 
 
 def test_repeated_id_at_the_limit():
-    from utils.types import ID_MAX_GROUPS
+    from csv_analyzer.utils.types import ID_MAX_GROUPS
     at_limit = s(*[str(i % ID_MAX_GROUPS) for i in range(ID_MAX_GROUPS * 4)])
     above = s(*[str(i % (ID_MAX_GROUPS + 1)) for i in range((ID_MAX_GROUPS + 1) * 4)])
     assert infer_column_type(at_limit, name="host_id") is ColumnType.CATEGORICAL
@@ -171,14 +171,14 @@ def test_t_f_flags_are_categorical():
 
 
 def test_find_coordinates():
-    from utils.types import find_coordinates
+    from csv_analyzer.utils.types import find_coordinates
     df = pd.DataFrame({"latitude": [41.4, 41.38], "longitude": [2.17, 2.15], "price": [100.0, 80.0]})
     types = {c: ColumnType.NUMERIC for c in df.columns}
     assert find_coordinates(df, types) == ("latitude", "longitude")
 
 
 def test_no_coordinates_when_values_out_of_range():
-    from utils.types import find_coordinates
+    from csv_analyzer.utils.types import find_coordinates
     df = pd.DataFrame({"lat": [400.0], "lon": [2.1]})
     assert find_coordinates(df, {c: ColumnType.NUMERIC for c in df.columns}) is None
 
@@ -195,13 +195,13 @@ def test_big_columns_are_sampled_but_uniqueness_uses_every_value():
 
 def test_arrow_noise_pattern_covers_every_python_space():
     import sys
-    from utils.types import _UNICODE_SPACES
+    from csv_analyzer.utils.types import _UNICODE_SPACES
     assert set(_UNICODE_SPACES) == {c for c in range(sys.maxunicode + 1) if chr(c).isspace()}
 
 
 def test_arrow_and_python_noise_removal_agree():
     import pandas as pd
-    from utils.types import _NOISE, _remove_noise
+    from csv_analyzer.utils.types import _NOISE, _remove_noise
     values = ["1 234", "12 €", "　$5", "x 9", None, "€ 1.234,5", "£7", "¥ 8\t"]
     arrow = pd.Series(values, dtype="str")
     assert _remove_noise(arrow).tolist() == arrow.str.replace(_NOISE, "", regex=True).tolist()

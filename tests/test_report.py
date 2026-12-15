@@ -1,10 +1,11 @@
 import re
 
+from csv_analyzer.web.app import SAMPLE
 import pandas as pd
 import pytest
 
-from utils.report import ReportOptions, build_report
-from utils.types import ColumnType
+from csv_analyzer.utils.report import ReportOptions, build_report
+from csv_analyzer.utils.types import ColumnType
 
 
 @pytest.fixture
@@ -66,9 +67,9 @@ def test_report_without_focus_or_numbers():
 
 
 def test_demo_dataset_report():
-    from utils.loader import load_csv
-    from utils.types import apply_types, infer_column_types
-    raw = load_csv("data/clients_purchases.csv").df
+    from csv_analyzer.utils.loader import load_csv
+    from csv_analyzer.utils.types import apply_types, infer_column_types
+    raw = load_csv(SAMPLE).df
     types = infer_column_types(raw)
     df, _ = apply_types(raw, types)
     html = build_report(df, types, ReportOptions(file_name="clients_purchases.csv",
@@ -78,7 +79,7 @@ def test_demo_dataset_report():
 
 
 def test_chart_selection_skips_useless_columns():
-    from utils.report import _chart_worthy_columns
+    from csv_analyzer.utils.report import _chart_worthy_columns
     n = 200
     df = pd.DataFrame({
         "price": pd.array([float(i) for i in range(n)], dtype="Float64"),
@@ -141,7 +142,7 @@ def test_map_data_cannot_break_out_of_the_script():
 
 
 def test_map_points_are_sampled(data, monkeypatch):
-    import utils.report as report
+    import csv_analyzer.utils.report as report
     monkeypatch.setattr(report, "MAX_MAP_POINTS", 10)
     df, types = data
     html = build_report(df, types, ReportOptions(focus="temperature", coordinates=("lat", "lon")))
@@ -157,7 +158,7 @@ def test_map_uses_keyless_esri_tiles_with_credits(data):
 
 
 def test_near_duplicate_columns_get_one_chart():
-    from utils.report import _chart_worthy_columns
+    from csv_analyzer.utils.report import _chart_worthy_columns
     n = 100
     base = [float(i % 37) for i in range(n)]
     df = pd.DataFrame({
@@ -174,7 +175,7 @@ def test_near_duplicate_columns_get_one_chart():
 
 def test_share_header_adds_banner_and_privacy_tags():
     from datetime import datetime, timezone
-    from utils.report import add_share_header
+    from csv_analyzer.utils.report import add_share_header
     html = "<!DOCTYPE html><html><head><title>x</title></head><body><main>r</main></body></html>"
     shared = add_share_header(html, datetime(2027, 1, 13, tzinfo=timezone.utc), "https://csv.example/?a=1&b=2")
     assert '<meta name="robots" content="noindex">' in shared
@@ -195,7 +196,7 @@ def test_report_looks_like_the_analyzer(data):
 
 def test_empty_columns_are_said_once():
     import numpy as np
-    from utils.quality import issue_sentences, quality_report
+    from csv_analyzer.utils.quality import issue_sentences, quality_report
     df = pd.DataFrame({"a": [1.0, 2.0, 3.0], **{f"e{i}": [np.nan] * 3 for i in range(10)}})
     types = {c: ColumnType.NUMERIC for c in df.columns}
     sentences = issue_sentences(quality_report(df, types), duplicates=2)

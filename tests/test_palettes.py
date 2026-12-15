@@ -4,10 +4,10 @@ by editing a hex: lightness goes light -> dark, and the lightest step still show
 import pandas as pd
 import pytest
 
-from utils import vl_charts
-from utils.chart_helpers import DEFAULT_PALETTE, PALETTES, palette, using_palette
-from utils.report import ReportOptions, build_report, map_data
-from utils.types import ColumnType
+from csv_analyzer.utils import vl_charts
+from csv_analyzer.utils.chart_helpers import DEFAULT_PALETTE, PALETTES, palette, using_palette
+from csv_analyzer.utils.report import ReportOptions, build_report, map_data
+from csv_analyzer.utils.types import ColumnType
 
 
 def luminance(hex_color):

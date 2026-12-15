@@ -5,15 +5,14 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_upload_limit_fits_the_proxy():
-    from web.app import MAX_UPLOAD_MB
+    from csv_analyzer.web.app import MAX_UPLOAD_MB
     # The reverse proxy (Caddy, 32 MB) rejects anything larger.
     assert MAX_UPLOAD_MB < 32
 
 
 def test_image_contains_every_module_the_app_needs():
     dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
-    for needed in ("COPY utils ./utils", "COPY web ./web", "COPY website ./website", "COPY data ./data",
-                   "requirements.txt"):
+    for needed in ("COPY csv_analyzer ./csv_analyzer", "requirements.txt"):
         assert needed in dockerfile, needed
     for gone in ("app.py", "ui.py", "bridge.py", ".streamlit", "streamlit run"):
         assert gone not in dockerfile, gone
@@ -21,13 +20,17 @@ def test_image_contains_every_module_the_app_needs():
 
 def test_image_runs_the_analyzer_on_the_given_port():
     dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
-    assert "web.app:make_app" in dockerfile and "${PORT:-8082}" in dockerfile
+    assert "csv_analyzer.web.app:make_app" in dockerfile and "${PORT:-8082}" in dockerfile
 
 
 def test_streamlit_is_gone():
     assert "streamlit" not in (ROOT / "requirements.txt").read_text(encoding="utf-8").lower()
-    for gone in ("app.py", "ui.py", "bridge.py", "utils/handoff.py", ".streamlit"):
+    for gone in ("app.py", "ui.py", "bridge.py"):
         assert not (ROOT / gone).exists(), gone
+    # The old top-level folders may linger in a working copy with only __pycache__ left.
+    for folder in ("utils", "web", "website", ".streamlit"):
+        leftovers = [p for p in (ROOT / folder).rglob("*") if p.is_file() and "__pycache__" not in p.parts]
+        assert leftovers == [], folder
 
 
 def test_shared_reports_are_served_safely():
@@ -47,7 +50,7 @@ def test_static_pages_exist_and_the_app_links_the_privacy_page():
     for topic in ("30 days", "never written to disk", "s.jlbou.dev", "Esri"):
         assert topic in privacy, topic
     # every page of the analyzer links it
-    assert 'href="/privacy"' in (ROOT / "web" / "templates" / "base_app.html").read_text(encoding="utf-8")
+    assert 'href="/privacy"' in (ROOT / "csv_analyzer" / "web" / "templates" / "base_app.html").read_text(encoding="utf-8")
 
 def _site_block():
     caddyfile = (ROOT / "deploy" / "caddy" / "Caddyfile").read_text(encoding="utf-8")
@@ -91,7 +94,7 @@ def test_requirements_cover_the_analyzer_and_the_site():
 
 
 def test_delete_links_point_to_the_analyzer():
-    from utils.shares import APP_URL
+    from csv_analyzer.utils.shares import APP_URL
     assert APP_URL.endswith("/app")
 
 
@@ -105,7 +108,7 @@ def test_privacy_page_matches_the_analyzer():
 def test_update_script_runs_only_the_analyzer_with_memory_only_storage():
     script = (ROOT / "deploy" / "update.sh").read_text(encoding="utf-8")
     for needed in ("csv-analyses", "size=512m", "type=tmpfs", "ANALYSES_DIR=/analyses", "--tmpfs /tmp",
-                   "127.0.0.1:8082:8082", "python -m website.build --out /out", "caddy validate"):
+                   "127.0.0.1:8082:8082", "python -m csv_analyzer.website.build --out /out", "caddy validate"):
         assert needed in script, needed
     for gone in ("8080", "8081", "bridge:make_app", "HANDOFF", "STREAMLIT"):
         assert gone not in script, gone
@@ -121,4 +124,16 @@ def test_analyzer_is_not_indexed_and_sends_its_own_policy():
 
 def test_the_purge_job_runs_in_the_analyzer_container():
     service = (ROOT / "deploy" / "systemd" / "csv-analyser-purge.service").read_text(encoding="utf-8")
-    assert "docker exec csv-web python -m utils.shares purge" in service
+    assert "docker exec csv-web python -m csv_analyzer.utils.shares purge" in service
+
+
+def test_the_package_ships_every_file_it_needs():
+    """A template, script or font left out of pyproject's package-data works from the repo but
+    is missing once installed with pip; the wheel check would only catch it by hand."""
+    import tomllib
+    package = ROOT / "csv_analyzer"
+    patterns = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["setuptools"]["package-data"]["csv_analyzer"]
+    shipped = {p for pattern in patterns for p in package.glob(pattern) if p.is_file()}
+    needed = {p for p in package.rglob("*") if p.is_file() and p.suffix not in (".py", ".pyc")
+              and "__pycache__" not in p.parts}
+    assert needed - shipped == set()

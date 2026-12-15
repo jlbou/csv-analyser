@@ -1,8 +1,8 @@
 import numpy as np
 import pandas as pd
 
-from utils.quality import extreme_values, quality_report
-from utils.types import ColumnType
+from csv_analyzer.utils.quality import extreme_values, quality_report
+from csv_analyzer.utils.types import ColumnType
 
 
 def report_for(df, types):

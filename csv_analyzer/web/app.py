@@ -31,15 +31,15 @@ import secrets
 from datetime import datetime, timezone
 from urllib.parse import quote
 
-from utils.report import ReportOptions, add_share_header, build_report
-from utils.shares import APP_URL, SHARE_BASE_URL, TTL, RateLimiter, ShareError, ShareStore
-from utils.shares import ENV_VAR as SHARES_ENV_VAR
-from utils.types import ColumnType
-from utils.usage import log_event
-from web.store import AnalysisStore
-from web.strings import translator
-from web.charts import View
-from web.views import change_message, page_context, progress_context, section_context
+from csv_analyzer.utils.report import ReportOptions, add_share_header, build_report
+from csv_analyzer.utils.shares import APP_URL, SHARE_BASE_URL, TTL, RateLimiter, ShareError, ShareStore
+from csv_analyzer.utils.shares import ENV_VAR as SHARES_ENV_VAR
+from csv_analyzer.utils.types import ColumnType
+from csv_analyzer.utils.usage import log_event
+from csv_analyzer.web.store import AnalysisStore
+from csv_analyzer.web.strings import translator
+from csv_analyzer.web.charts import View
+from csv_analyzer.web.views import change_message, page_context, progress_context, section_context
 
 log = logging.getLogger("uvicorn.error")  # shown by `docker logs`
 
@@ -52,7 +52,7 @@ def asset_url(path: str) -> str:
     digest = hashlib.sha256(source.read_bytes()).hexdigest()[:10]
     return f"/static/{path}?v={digest}"
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[1]  # the csv_analyzer package
 ANALYSES_ENV_VAR = "ANALYSES_DIR"
 BASE = os.environ.get("ANALYZER_BASE", "/app")
 MAX_UPLOAD_MB = 30
@@ -205,7 +205,7 @@ def create_app(store: AnalysisStore, base: str = BASE, max_reads: int = MAX_CONC
 
     def report_options(analysis, view):
         """The report matches the page: same focus, comparison and colours."""
-        from web.charts import resolve
+        from csv_analyzer.web.charts import resolve
         chosen = resolve(analysis.df, analysis.types, view)
         return ReportOptions(file_name=analysis.name, focus=chosen["focus"], group=chosen["group"],
                              agg=chosen["agg"] or "mean", coordinates=chosen["coordinates"], palette=view.palette)

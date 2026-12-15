@@ -16,8 +16,8 @@ from collections import OrderedDict
 
 import pandas as pd
 
-from utils.analysis import get_summary
-from utils.quality import quality_report
+from csv_analyzer.utils.analysis import get_summary
+from csv_analyzer.utils.quality import quality_report
 
 log = logging.getLogger(__name__)
 
@@ -99,7 +99,7 @@ class Facts:
                 self._ranks = self.df[self.numeric()].astype(float).rank()
             ranks = self._ranks
         if target not in ranks.columns:  # never expected; stay correct anyway
-            from utils.chart_helpers import spearman_with
+            from csv_analyzer.utils.chart_helpers import spearman_with
             return spearman_with(self.df.select_dtypes(include="number"), target)
         return ranks.drop(columns=[target]).corrwith(ranks[target]).dropna()
 

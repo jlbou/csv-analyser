@@ -12,14 +12,14 @@ from urllib.parse import urlencode
 import pandas as pd
 from pandas.api.types import is_datetime64_any_dtype, is_numeric_dtype
 
-from utils import vl_charts
-from utils.analysis import get_column_info, guess_focus
-from utils.chart_helpers import AGGREGATIONS, MAX_HEATMAP_COLUMNS, NO_VALUE
-from utils.choices import (columns_of, default_group, default_value, first_chartable, group_columns,
+from csv_analyzer.utils import vl_charts
+from csv_analyzer.utils.analysis import get_column_info, guess_focus
+from csv_analyzer.utils.chart_helpers import AGGREGATIONS, MAX_HEATMAP_COLUMNS, NO_VALUE
+from csv_analyzer.utils.choices import (columns_of, default_group, default_value, first_chartable, group_columns,
                            heatmap_columns)
-from utils.quality import format_number
-from utils.report import LABELS_URL, TILES_ATTRIBUTION, TILES_MAX_ZOOM, TILES_URL, map_data
-from utils.types import ColumnType, find_coordinates
+from csv_analyzer.utils.quality import format_number
+from csv_analyzer.utils.report import LABELS_URL, TILES_ATTRIBUTION, TILES_MAX_ZOOM, TILES_URL, map_data
+from csv_analyzer.utils.types import ColumnType, find_coordinates
 
 NO_FOCUS = "-"  # in the address: the visitor chose no focus column
 

@@ -25,8 +25,8 @@ from pathlib import Path
 
 import pandas as pd
 
-from utils.loader import CSVLoadError, load_csv
-from utils.types import ColumnType, apply_types, infer_column_types
+from csv_analyzer.utils.loader import CSVLoadError, load_csv
+from csv_analyzer.utils.types import ColumnType, apply_types, infer_column_types
 
 IDLE_TTL = 30 * 60  # seconds after the last click
 _ID = re.compile(r"^[A-Za-z0-9_-]{22}$")  # secrets.token_urlsafe(16)

@@ -13,7 +13,7 @@ import altair as alt
 import numpy as np
 import pandas as pd
 
-from utils.chart_helpers import (AGGREGATIONS, palette, BASELINE, GRID, INK, INK_SECONDARY, NEUTRAL,
+from csv_analyzer.utils.chart_helpers import (AGGREGATIONS, palette, BASELINE, GRID, INK, INK_SECONDARY, NEUTRAL,
                           TAIL_FACTOR, TOP_N, MAX_HEATMAP_COLUMNS, _FREQ_NAMES, choose_frequency,
                           compact, spearman_with)
 
