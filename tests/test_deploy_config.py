@@ -137,3 +137,25 @@ def test_the_package_ships_every_file_it_needs():
     needed = {p for p in package.rglob("*") if p.is_file() and p.suffix not in (".py", ".pyc")
               and "__pycache__" not in p.parts}
     assert needed - shipped == set()
+
+
+def test_docker_build_context_has_every_file_the_dockerfile_copies():
+    """.dockerignore once left out README.md, which pip needs to install the package: the
+    server's build failed while every test here passed."""
+    import fnmatch
+    rules = [line.strip() for line in (ROOT / ".dockerignore").read_text(encoding="utf-8").splitlines()
+             if line.strip() and not line.startswith("#")]
+
+    def ignored(path):
+        result = False
+        for rule in rules:  # Docker applies them in order; "!" brings a file back
+            negate, pattern = rule.startswith("!"), rule.lstrip("!")
+            if fnmatch.fnmatch(path, pattern) or path.startswith(pattern.rstrip("/") + "/"):
+                result = not negate
+        return result
+
+    for line in (ROOT / "Dockerfile").read_text(encoding="utf-8").splitlines():
+        if line.startswith("COPY "):
+            for source in line.split()[1:-1]:
+                assert (ROOT / source).exists(), source
+                assert not ignored(source), f"{source} is excluded by .dockerignore"

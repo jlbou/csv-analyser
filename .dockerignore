@@ -10,3 +10,5 @@ tests
 docs
 *.patch
 *.md
+# ...except the README: pyproject.toml names it, and pip needs it to install the package.
+!README.md
