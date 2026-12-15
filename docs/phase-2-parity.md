@@ -85,6 +85,12 @@ Ticked: works at `/beta/` (with tests).
       6.4 s, csv-web 410 MiB. With the summary, quality checks and correlations kept per analysis
       and Altair's schema check skipped, a change does about a quarter of the work (0.82 → 0.22 s
       locally, so expect well under 1 s on the VPS). To measure again after deploying.
+      Measured after deploying: changes 1.2–1.5 s, but the first click 4.4 s and a type change
+      4.3 s (the whole correlation matrix, every pair ranked again because of missing values).
+      Now only the heatmap's pairs are worked out for the first page, the rest in a background
+      thread (pandas releases the GIL), unchanged pairs survive a type change, and finished cards
+      are kept by their inputs. Locally: first page 2.3 → 0.8 s, change 0.25 s, type 0.6 s,
+      going back to an earlier choice or palette 0.03 s.
 
 ## Changes on purpose (from the design, not parity gaps)
 

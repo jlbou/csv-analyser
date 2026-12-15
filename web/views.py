@@ -10,7 +10,7 @@ import pandas as pd
 from utils.analysis import get_summary, guess_focus
 from utils.quality import format_number, issue_sentences, quality_report
 from utils.types import ColumnType
-from utils.chart_helpers import DEFAULT_PALETTE, NEUTRAL, PALETTES, using_palette
+from utils.chart_helpers import palette, DEFAULT_PALETTE, NEUTRAL, PALETTES, using_palette
 from web import charts
 from web.facts import facts_for
 from web.store import STEPS, Analysis, Progress, TypeChange
@@ -96,11 +96,7 @@ def _page_context(analysis: Analysis, t, changed: dict | None, view: charts.View
         "chosen": chosen,
         "palettes": palette_choices(view),
         "focus_options": chosen["focusable"],
-        "focus_card": charts.focus_card(df, analysis.types, chosen, t, facts),
-        "column_card": charts.column_card(df, analysis.types, chosen, t, stats_rows),
-        "compare_card": charts.compare_card(df, analysis.types, chosen, t),
-        "correlation_card": charts.correlation_card(df, analysis.types, chosen, t, facts),
-        "map_card": charts.map_card(df, analysis.types, chosen, t),
+        **_cards(analysis, facts, chosen, t, stats_rows),
         "type_options": type_options(t),
         "changed": changed,
         "id": analysis.id,
@@ -117,6 +113,32 @@ def _page_context(analysis: Analysis, t, changed: dict | None, view: charts.View
         "stats": stats,
         "separator": separator_label(analysis.separator, t),
     }
+
+
+def _card_keys(chosen: dict, t) -> dict:
+    """What each card is drawn from, besides the data: when these match, the kept card is reused."""
+    common = (palette().key, getattr(t, "lang", "en"))
+    return {
+        "focus_card": (chosen["focus"],),
+        "column_card": (chosen["column"],),
+        "compare_card": (chosen["value"], chosen["group"], chosen["agg"]),
+        "correlation_card": (chosen["focus"], tuple(chosen["numeric"]), tuple(chosen["coordinates"] or ())),
+        "map_card": (chosen["focus"], tuple(chosen["coordinates"] or ())),
+    }, common
+
+
+def _cards(analysis: Analysis, facts, chosen: dict, t, stats_rows: dict, only: tuple = ()) -> dict:
+    df, types = analysis.df, analysis.types
+    builders = {
+        "focus_card": lambda: charts.focus_card(df, types, chosen, t, facts),
+        "column_card": lambda: charts.column_card(df, types, chosen, t, stats_rows),
+        "compare_card": lambda: charts.compare_card(df, types, chosen, t),
+        "correlation_card": lambda: charts.correlation_card(df, types, chosen, t, facts),
+        "map_card": lambda: charts.map_card(df, types, chosen, t),
+    }
+    keys, common = _card_keys(chosen, t)
+    return {name: facts.card((name, *keys[name], *common), build)
+            for name, build in builders.items() if not only or name in only}
 
 
 def _stats_table(stats: pd.DataFrame | None) -> dict | None:
@@ -176,11 +198,12 @@ def _section_context(analysis: Analysis, t, view: charts.View, section: str) -> 
     df = analysis.df
     chosen = charts.resolve(df, analysis.types, view)
     context = {"status": "done", "analysis": analysis, "id": analysis.id, "view": view, "chosen": chosen}
+    facts = facts_for(analysis)
     if section == "column":
-        stats = _stats_table(facts_for(analysis).summary["Statistics"])
+        stats = _stats_table(facts.summary["Statistics"])
         stats_rows = ({row["column"]: [(h, v) for h, v in zip(stats["headers"], row["values"])]
                        for row in stats["rows"]} if stats else {})
-        context["column_card"] = charts.column_card(df, analysis.types, chosen, t, stats_rows)
+        context.update(_cards(analysis, facts, chosen, t, stats_rows, only=("column_card",)))
     elif section == "compare":
-        context["compare_card"] = charts.compare_card(df, analysis.types, chosen, t)
+        context.update(_cards(analysis, facts, chosen, t, {}, only=("compare_card",)))
     return context

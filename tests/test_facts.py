@@ -28,7 +28,11 @@ def test_kept_correlations_match_fresh_ones(analysis):
     kept = facts.facts_for(a)
     numeric = a.df.select_dtypes(include="number")
     pd.testing.assert_series_equal(kept.spearman_with("price"), spearman_with(numeric, "price"))
-    pd.testing.assert_frame_equal(kept.spearman_matrix(), numeric.astype(float).corr(method="spearman"))
+    shown = list(numeric.columns)
+    pd.testing.assert_frame_equal(kept.spearman_matrix(shown), numeric.astype(float).corr(method="spearman"),
+                                  check_exact=False, atol=1e-12)
+    pd.testing.assert_frame_equal(kept.spearman_matrix(shown[:2]), numeric[shown[:2]].astype(float).corr(method="spearman"),
+                                  check_exact=False, atol=1e-12)
     assert kept.summary["Number of duplicated"] == get_summary(a.df)["Number of duplicated"]
 
 
@@ -40,8 +44,8 @@ def test_same_object_until_a_type_changes(analysis):
     changed, _ = store.set_types(a.id, {"beds": ColumnType.CATEGORICAL})
     after = facts.facts_for(changed)
     assert after is not first
-    assert "beds" in first.spearman_matrix().columns
-    assert "beds" not in after.spearman_matrix().columns
+    assert "beds" in first.spearman_with("price").index
+    assert "beds" not in after.spearman_with("price").index
 
 
 def test_only_a_few_analyses_are_kept(analysis):
@@ -71,3 +75,66 @@ def test_a_coordinate_as_main_column_with_many_numbers(tmp_path):
             assert len(heatmap_columns(a.df, numeric, "latitude")) == 15
         context = views.page_context(store.get(a.id), translator(), view=charts.View(focus="latitude"))
         assert context["correlation_card"] is not None
+
+
+def test_cards_are_reused_only_when_their_inputs_match(analysis):
+    from web import charts, views
+    from web.strings import translator
+
+    store, a = analysis
+    t = translator()
+    first = views.page_context(store.get(a.id), t, view=charts.View(focus="price", column="beds"))
+    other_focus = views.page_context(store.get(a.id), t, view=charts.View(focus="rating", column="beds"))
+    assert other_focus["column_card"] is first["column_card"]      # the focus doesn't change it (with a column chosen)
+    assert other_focus["focus_card"] is not first["focus_card"]
+    other_palette = views.page_context(store.get(a.id), t, view=charts.View(focus="price", column="beds", palette="teal"))
+    assert other_palette["focus_card"] is not first["focus_card"]  # colours are part of the card
+    back = views.page_context(store.get(a.id), t, view=charts.View(focus="price", column="beds"))
+    assert back["focus_card"] is first["focus_card"]
+
+
+def test_after_a_type_change_the_matrix_equals_a_fresh_one(tmp_path):
+    rng = np.random.default_rng(4)
+    n = 300
+    df = pd.DataFrame({"price": rng.gamma(3, 40, n), "beds": rng.integers(1, 5, n),
+                       "rating": np.where(rng.random(n) < 0.3, np.nan, rng.normal(4, 0.5, n)),
+                       "reviews": np.where(rng.random(n) < 0.2, np.nan, rng.integers(0, 300, n))})
+    loaded = load_csv(df.to_csv(index=False).encode())
+    store = AnalysisStore(str(tmp_path))
+    facts._facts.items.clear()
+    a = store.create(loaded.df, "x.csv", loaded.encoding, loaded.separator)
+    everything = list(a.df.columns)
+    facts.facts_for(store.get(a.id)).spearman_matrix(everything)
+    for change in ({"beds": ColumnType.CATEGORICAL}, {"beds": ColumnType.NUMERIC}):
+        changed, _ = store.set_types(a.id, change)
+        kept = facts.facts_for(changed).spearman_matrix(everything)
+        fresh = changed.df.select_dtypes(include="number").astype(float).corr(method="spearman")
+        pd.testing.assert_frame_equal(kept, fresh, check_exact=False, atol=1e-12)
+
+
+def test_a_few_new_columns_are_worked_out_pair_by_pair_with_the_same_result():
+    rng = np.random.default_rng(5)
+    n = 200
+    df = pd.DataFrame({f"c{i}": np.where(rng.random(n) < 0.25, np.nan, rng.integers(0, 6, n)).astype(float)
+                       for i in range(8)})
+    df["const"] = 1.0
+    kept = facts.Facts(df, {})
+    kept.spearman_matrix(list(df.columns[:7]))  # most pairs new: one call
+    columns = list(df.columns)                   # then only the pairs of c7 and const
+    pd.testing.assert_frame_equal(kept.spearman_matrix(columns), df.corr(method="spearman"),
+                                  check_exact=False, atol=1e-12)
+
+
+def test_the_background_warm_up_fills_every_pair_with_the_same_values():
+    rng = np.random.default_rng(6)
+    n = 200
+    df = pd.DataFrame({f"c{i}": np.where(rng.random(n) < 0.2, np.nan, rng.normal(size=n)) for i in range(6)})
+    kept = facts.Facts(df, {})
+    kept.spearman_matrix(["c0", "c1"])
+    for _ in range(200):  # the warm-up runs in its own thread
+        if len(kept._pairs) == 21:
+            break
+        import time
+        time.sleep(0.01)
+    pd.testing.assert_frame_equal(kept.spearman_matrix(list(df.columns)), df.corr(method="spearman"),
+                                  check_exact=False, atol=1e-12)

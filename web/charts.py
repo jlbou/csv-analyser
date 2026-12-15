@@ -148,7 +148,7 @@ def correlation_card(df, types, chosen, t, facts=None) -> dict | None:
     if len(shown) < len(numeric):
         note = t("correlation.capped_focus" if chosen["focus"] else "correlation.capped",
                  shown=len(shown), total=len(numeric), name=chosen["focus"] or "")
-    matrix = facts.spearman_matrix() if facts else None
+    matrix = facts.spearman_matrix(shown) if facts else None
     return {"spec": spec_json(vl_charts.correlation(df[shown], matrix)), "note": note, "max": MAX_HEATMAP_COLUMNS}
 
 

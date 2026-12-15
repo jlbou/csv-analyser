@@ -146,4 +146,5 @@ def translator(lang: str = "en"):
     def t(key: str, **values) -> str:
         return table[key].format(**values) if values else table[key]
 
+    t.lang = lang  # kept cards are kept per language
     return t
