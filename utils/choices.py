@@ -43,7 +43,10 @@ def heatmap_columns(df: pd.DataFrame, numeric: list[str], focus: str | None,
     if len(numeric) <= MAX_HEATMAP_COLUMNS:
         return numeric
     if focus:
-        ranked = (correlations if correlations is not None else spearman_with(df[numeric], focus))
+        # The focus may be left out of `numeric` (a latitude is not drawn in the heatmap), so
+        # it is added to the frame it is ranked against.
+        frame = df[numeric] if focus in numeric else df[numeric + [focus]]
+        ranked = (correlations if correlations is not None else spearman_with(frame, focus))
         ranked = ranked.reindex([c for c in numeric if c != focus]).abs()
         others = ranked.sort_values(ascending=False).index[: MAX_HEATMAP_COLUMNS - 1]
         return [focus, *others]

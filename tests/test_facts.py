@@ -49,3 +49,25 @@ def test_only_a_few_analyses_are_kept(analysis):
     for i in range(facts.MAX_ANALYSES + 2):
         facts._facts.put((f"other{i}", ()), object())
     assert len(facts._facts.items) == facts.MAX_ANALYSES
+
+
+def test_a_coordinate_as_main_column_with_many_numbers(tmp_path):
+    """Latitude is left out of the heatmap; choosing it as the main column used to fail."""
+    from web import charts, views
+    from web.strings import translator
+
+    rng = np.random.default_rng(2)
+    n = 400
+    df = pd.DataFrame({"latitude": rng.uniform(41.35, 41.44, n), "longitude": rng.uniform(2.1, 2.2, n),
+                       **{f"n{i}": rng.normal(size=n) for i in range(20)}})
+    loaded = load_csv(df.to_csv(index=False).encode())
+    store = AnalysisStore(str(tmp_path))
+    a = store.create(loaded.df, "x.csv", loaded.encoding, loaded.separator)
+    for kept in (True, False):  # with and without the kept results
+        facts._facts.items.clear()
+        if not kept:
+            from utils.choices import heatmap_columns
+            numeric = [c for c in a.df.columns if c.startswith("n")]
+            assert len(heatmap_columns(a.df, numeric, "latitude")) == 15
+        context = views.page_context(store.get(a.id), translator(), view=charts.View(focus="latitude"))
+        assert context["correlation_card"] is not None
