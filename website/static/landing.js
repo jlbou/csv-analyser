@@ -14,8 +14,6 @@
     size: "That file is too large: up to 30 MB can be sent (50 MB once decompressed). Compress it with gzip (.csv.gz) and try again.",
     type: "Only .csv, .tsv, .txt and .csv.gz files can be analyzed.",
     empty: "That file is empty.",
-    busy: "Too many files are being opened right now. Try again in a minute.",
-    rate: "Too many uploads from your connection. Try again in an hour, or open the analyzer directly.",
     missing: "No file arrived. Choose a file and try again.",
     network: "The file couldn't be sent. Check your connection and try again."
   };
@@ -81,12 +79,6 @@
     if (files && files.length) send(files[0]);
   });
 
-  // Back from the bridge with an error (the form was sent without this script).
-  var code = new URLSearchParams(location.search).get("upload_error");
-  if (code) {
-    showError(MESSAGES[code] || MESSAGES.missing);
-    history.replaceState(null, "", location.pathname + location.hash);
-  }
   window.addEventListener("pageshow", function () {
     form.classList.remove("busy");
     title.textContent = idleTitle;

@@ -170,3 +170,8 @@ details.card-more > summary { padding: 4px 0 10px; }
 .link-label { margin: 24px 0 6px; font-size: 16px; }
 .link-box { margin: 0; padding: 12px 14px; background: #FFFFFF; border: 1px solid #C9D6CF; border-radius: 8px; overflow-wrap: anywhere; }
 .link-box code { font-size: 14px; }
+
+/* Footer of the tool's pages: the privacy page is one click away everywhere. */
+.appfoot { max-width: 1200px; margin: 0 auto; padding: 24px 20px 32px; display: flex; gap: 20px; font-size: .875rem; }
+.appfoot a { color: inherit; opacity: .75; }
+.appfoot a:hover, .appfoot a:focus-visible { opacity: 1; }

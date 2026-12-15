@@ -11,7 +11,7 @@ AUTHOR = "Joel León"
 AUTHOR_URL = "https://github.com/jlbou"
 SOURCE_URL = "https://github.com/jlbou/csv-analyser"
 
-# The limits the app enforces (see .streamlit/config.toml and utils/handoff.py).
+# The limit the analyzer enforces (MAX_UPLOAD_MB in web/app.py).
 MAX_UPLOAD_MB = 30
 
 COLUMN_TYPES = [

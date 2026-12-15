@@ -79,9 +79,9 @@ def test_the_faq_text_is_in_the_page_itself(site):
         assert question in html
 
 
-def test_drop_zone_posts_the_file_to_the_bridge(home):
+def test_drop_zone_posts_the_file_to_the_analyzer(home):
     form = home.find("form", id="drop")[0]
-    assert form["action"] == "/upload" and form["method"] == "post"
+    assert form["action"] == "/app/analyses" and form["method"] == "post"
     assert form["enctype"] == "multipart/form-data"
     assert home.find("input", type="file", name="file")
 

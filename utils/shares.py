@@ -6,8 +6,8 @@ Only the report is stored, never the CSV. Layout under the shares folder:
     meta/<id>.json     creation and expiry dates, size, and a hash of the delete key;
                        never published, and the delete key itself is never stored
 
-Without a shares folder (SHARES_DIR unset: local runs, Streamlit Community Cloud)
-the feature is off. No Streamlit here, so it can be reused behind another UI.
+Without a shares folder (SHARES_DIR unset: local runs)
+the feature is off.
 """
 import hashlib
 import hmac

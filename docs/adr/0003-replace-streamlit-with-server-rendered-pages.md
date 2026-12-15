@@ -1,7 +1,7 @@
 # ADR-0003: Replace the Streamlit UI with server-rendered pages
 
 **Date**: 2026-12-14
-**Status**: accepted
+**Status**: accepted, done (phase 2 switched on 2026-12-15: `/app` is the new analyzer, Streamlit removed)
 **Deciders**: Joel León (jlbou)
 **Supersedes**: the "keep Streamlit" part of [ADR-0001](0001-keep-streamlit-and-grow-it-step-by-step.md) (its three steps are done)
 
@@ -58,3 +58,8 @@ The visual design comes first, from mockups of two or three directions, and appl
 - **Scope creep.** Mitigation: phase 2 v1 = the same features as today; new features only after the switch.
 - **The bridge used as free file storage or flooded.** Mitigation: size limit, `tmpfs` with a fixed size, per-IP rate limit, one-time read, 5-minute expiry.
 - **Breaking the public tool.** Mitigation: the new tool runs at a separate path until it matches the old one; then `/app` switches in one change that is easy to revert.
+
+## Outcome (2026-12-15)
+
+Phase 2 reached parity ([docs/phase-2-parity.md](../phase-2-parity.md)) and took over `/app`. Streamlit, the upload bridge and the hand-off between them are gone: the home page's drop zone posts straight to the analyzer, which keeps each analysis in memory for 30 minutes after the last click. Measured on the VPS with a 15,000-row, 80-column file: about 10 s of background processing (as with Streamlit), the first full page about 3 s after it, a change of choice about 1.3 s, a type change about 2.5 s. Memory: one container of about 460 MiB instead of two (Streamlit about 120 MiB more, idle).
+

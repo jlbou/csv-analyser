@@ -12,7 +12,7 @@
       <h1>Drop a CSV.<br>See what’s in it.</h1>
       <p class="lead">{{ c.NAME }} reads any CSV file, works out what each column holds, checks it for problems and draws the charts worth looking at. In seconds, in your browser.</p>
 
-      <form id="drop" class="drop" action="/upload" method="post" enctype="multipart/form-data">
+      <form id="drop" class="drop" action="/app/analyses" method="post" enctype="multipart/form-data">
         <svg class="drop-icon" width="44" height="44" viewBox="0 0 56 56" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 6h20l10 10v34H14z"/><path d="M34 6v10h10"/><path d="M29 42V26M22 33l7-7 7 7"/></svg>
         <div class="drop-text">
           <p class="drop-title" id="drop-title">Drop your CSV here</p>

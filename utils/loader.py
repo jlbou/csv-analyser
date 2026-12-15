@@ -4,8 +4,7 @@ Every column is read as text: deciding what a column really is (number, date,
 code...) is the job of utils.types, so that nothing is lost at read time
 (e.g. the leading zero of postal code 08001).
 
-This module does not depend on Streamlit, so the same logic can be reused
-behind another interface (an API, a CLI...).
+No user interface here: the same logic serves the analyzer and the tests.
 """
 import csv
 import gzip
@@ -37,7 +36,7 @@ class LoadedCSV:
 
 
 def load_csv(source) -> LoadedCSV:
-    """Read a CSV from a path, raw bytes or a file-like object (e.g. a Streamlit upload)."""
+    """Read a CSV from a path, raw bytes or a file-like object (e.g. an upload)."""
     raw = _read_bytes(source)
     if raw[:2] == GZIP_MAGIC:  # .csv.gz, as published by many open-data sites
         try:
@@ -78,7 +77,7 @@ def _read_bytes(source) -> bytes:
             return Path(source).read_bytes()
         except FileNotFoundError as e:
             raise CSVLoadError(f"File {source} not found.") from e
-    if hasattr(source, "getvalue"):  # Streamlit UploadedFile, io.BytesIO
+    if hasattr(source, "getvalue"):  # io.BytesIO and other file-like objects
         return source.getvalue()
     return source.read()
 

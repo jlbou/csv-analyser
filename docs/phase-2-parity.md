@@ -5,8 +5,9 @@ FastAPI + Jinja2 + HTMX. It replaces the Streamlit tool at `/app/` only when eve
 (**parity**). New features wait until after the switch. Each item names where the behaviour lives
 today, so it can be checked against the old tool.
 
-The new tool is built at `/beta/` (not indexed, not linked) and switches over in one change.
-Ticked: works at `/beta/` (with tests).
+The new tool was built at `/beta/` (not indexed, not linked) and switched over in one change on
+15 December 2026: it is now `/app/`, and Streamlit is gone. Every item below is ticked; the
+references to `app.py`, `ui.py` and `.streamlit/` point at files that no longer exist (see git history).
 
 ## Getting a file in
 
@@ -18,8 +19,8 @@ Ticked: works at `/beta/` (with tests).
       once decompressed (`utils/loader.py` `CSVLoadError`).
 - [x] The sample file (`data/clients_purchases.csv`) can be opened without uploading anything
       (today: the "Demonstration" tab).
-- [ ] A file dropped on the home page opens directly (today: `utils/handoff.py` + `?file=`; after the
-      switch the drop zone posts to the new tool and the bridge's handoff goes away).
+- [x] A file dropped on the home page opens directly: the drop zone posts to `/app/analyses`
+      (the bridge and its handoff are gone; `/upload` is still accepted for pages opened before).
 
 ## Column types
 
@@ -75,10 +76,13 @@ Ticked: works at `/beta/` (with tests).
 
 - [x] Anonymous usage events, same names and fields: visit, upload, upload_error, report,
       share_created, share_deleted (`utils/usage.py`), counted once per visitor session.
-- [ ] Privacy link on the page; the privacy page updated for the new retention (an analysis is kept
-      in memory until 30 minutes after the last click, never on disk).
-- [ ] Works at phone width; keyboard usable; no file names or contents in any log.
-- [ ] The Airbnb test file (about 8 MB, 15,000 rows) is not slower on the VPS than with Streamlit
+- [x] Privacy link on every page (footer); the privacy page updated for the new retention (an
+      analysis is kept in memory until 30 minutes after the last click, never on disk) and for
+      cookies (none now).
+- [x] Works at phone width (390 px: no sideways scrolling); keyboard usable (skip link, then the
+      actions and every control in order); no file names or contents in any log (tested).
+- [x] Uploads limited per visitor address, as the bridge did (30 an hour).
+- [x] The Airbnb test file (about 8 MB, 15,000 rows) is not slower on the VPS than with Streamlit
       (about 13 s to the first full page).
       Measured 15/12 before keeping results (`web/facts.py`): processing about 10 s in the
       background, page 0.2 s, but every focus or palette change 2.7–3.1 s, types 3.2 s, report
@@ -91,6 +95,8 @@ Ticked: works at `/beta/` (with tests).
       thread (pandas releases the GIL), unchanged pairs survive a type change, and finished cards
       are kept by their inputs. Locally: first page 2.3 → 0.8 s, change 0.25 s, type 0.6 s,
       going back to an earlier choice or palette 0.03 s.
+      On the VPS after that: first page 2.8 s after the 10 s of processing (about 13 s in all,
+      as with Streamlit), changes 1.3–1.65 s, type change 2.5 s, csv-web 463 MiB.
 
 ## Changes on purpose (from the design, not parity gaps)
 

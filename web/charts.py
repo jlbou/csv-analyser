@@ -2,7 +2,7 @@
 
 What the visitor chose (focus column, the column to inspect, what to compare) travels in
 the page's address, so a link or a reload shows the same view. Anything missing or no
-longer valid (a column whose type changed) falls back to the same defaults as Streamlit.
+longer valid (a column whose type changed) falls back to the defaults (utils/choices.py).
 Charts are the Vega-Lite specs of utils/vl_charts.py; the browser draws them (vega-embed).
 """
 import json
@@ -52,7 +52,7 @@ def spec_json(chart) -> str:
     # No schema validation here: it took a third of the time of a page on the server, and the
     # specs come from our own functions, validated by the tests (tests/test_vl_charts.py).
     spec = chart.to_dict(validate=False)
-    spec.pop("usermeta", None)  # Streamlit-only sizing hint
+    spec.pop("usermeta", None)  # a sizing hint the pages don't use
     return json.dumps(spec).replace("</", "<\\/").replace("<!--", "<\\!--")
 
 

@@ -81,7 +81,7 @@ def sitemap(site_url: str, today: date) -> str:
 
 def robots(site_url: str) -> str:
     # The tool itself has nothing for crawlers to read; the upload address takes no GETs.
-    return f"User-agent: *\nDisallow: /app/\nDisallow: /upload\n\nSitemap: {site_url}/sitemap.xml\n"
+    return f"User-agent: *\nDisallow: /app/\n\nSitemap: {site_url}/sitemap.xml\n"
 
 
 def asset_url(path: str) -> str:

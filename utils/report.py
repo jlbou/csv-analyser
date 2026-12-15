@@ -3,7 +3,7 @@
 One .html file that opens offline and can be emailed: styles, chart libraries
 (Vega, Vega-Lite, vega-embed) and map library (Leaflet) are embedded, never linked.
 The charts are the same interactive ones as in the app (utils/vl_charts.py).
-No Streamlit here.
+
 
 Privacy and safety:
   - Identifier columns (emails, phones, ids) never show values in the report.

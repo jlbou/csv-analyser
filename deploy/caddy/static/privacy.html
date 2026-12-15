@@ -10,18 +10,19 @@ a{color:#1b64be}
 </style></head>
 <body><main>
 <h1>Privacy</h1>
-<p class="note">CSV Analyzer at csv.jlbou.dev · last updated 14 December 2026</p>
+<p class="note">CSV Analyzer at csv.jlbou.dev · last updated 15 December 2026</p>
 <p>CSV Analyzer is a personal, non-commercial project by Joel León
 (<a href="https://github.com/jlbou">github.com/jlbou</a>). This page says what the site keeps,
 for how long, and how to remove it.</p>
 
 <h2>Files you upload</h2>
-<p>Files are analyzed in the server's memory and are never written to disk. They are discarded
-when you close the page or the app restarts. The HTML report you download is generated for you
-and not kept.</p>
-<p>A file dropped on the home page goes through a small upload service that keeps it in memory
-(never on disk) until the analyzer opens it, and deletes it as soon as it is opened. If it is not
-opened within 5 minutes, it is deleted anyway.</p>
+<p>Files are analyzed in the server's memory and are never written to disk. The file as sent is
+deleted as soon as it has been read; the analysis (your data in a form the charts can use) is
+kept in memory so that each click doesn't read the file again, and is deleted 30 minutes after
+your last click, or when the server restarts. Nobody else can open it: its address is random and
+not listed anywhere. The HTML report you download is generated for you and not kept.</p>
+<p>To keep the server available to everyone, the number of files one connection can send in an
+hour is limited; the server counts them in memory by IP address and forgets them after an hour.</p>
 
 <h2>Share links (only if you create one)</h2>
 <p>When you choose <b>Create share link</b>, the report is stored on the server and published at a
@@ -34,8 +35,8 @@ Shared reports are marked so search engines don't index them.</p>
 
 <h2>Usage counts</h2>
 <p>To know whether the app is used, it records each visit, upload, failed upload, report and share
-link with the time, a random id that lasts only while your tab is open, and the size of the data
-(rows, columns, megabytes). Never file names or contents.</p>
+link with the time, a random id that belongs to one analysis, and the size of the data (rows,
+columns, megabytes). Never file names or contents.</p>
 
 <h2>Server logs</h2>
 <p>The web server logs each request (time, address requested, browser) with the visitor's IP
@@ -43,8 +44,7 @@ address shortened before it is written (for example 85.87.13.0), so it doesn't i
 Logs are deleted after 30 days.</p>
 
 <h2>Cookies</h2>
-<p>No tracking or advertising cookies. The home page sets none; the analyzer's framework (Streamlit)
-sets technical cookies it needs to work.</p>
+<p>None. Neither the home page nor the analyzer sets cookies.</p>
 
 <h2>Other services</h2>
 <ul>

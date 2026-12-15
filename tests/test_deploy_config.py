@@ -1,24 +1,33 @@
 """The container depends on a few settings that are easy to break by accident."""
-import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_upload_limit_fits_cloud_run():
-    config = tomllib.loads((ROOT / ".streamlit" / "config.toml").read_text(encoding="utf-8"))
+def test_upload_limit_fits_the_proxy():
+    from web.app import MAX_UPLOAD_MB
     # The reverse proxy (Caddy, 32 MB) rejects anything larger.
-    assert config["server"]["maxUploadSize"] < 32
+    assert MAX_UPLOAD_MB < 32
 
 
 def test_image_contains_every_module_the_app_needs():
     dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
-    for needed in ("app.py", "ui.py", "utils", "data", ".streamlit", "requirements.txt"):
+    for needed in ("COPY utils ./utils", "COPY web ./web", "COPY website ./website", "COPY data ./data",
+                   "requirements.txt"):
         assert needed in dockerfile, needed
+    for gone in ("app.py", "ui.py", "bridge.py", ".streamlit", "streamlit run"):
+        assert gone not in dockerfile, gone
 
 
-def test_image_listens_on_the_given_port():
-    assert "${PORT" in (ROOT / "Dockerfile").read_text(encoding="utf-8")
+def test_image_runs_the_analyzer_on_the_given_port():
+    dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+    assert "web.app:make_app" in dockerfile and "${PORT:-8082}" in dockerfile
+
+
+def test_streamlit_is_gone():
+    assert "streamlit" not in (ROOT / "requirements.txt").read_text(encoding="utf-8").lower()
+    for gone in ("app.py", "ui.py", "bridge.py", "utils/handoff.py", ".streamlit"):
+        assert not (ROOT / gone).exists(), gone
 
 
 def test_shared_reports_are_served_safely():
@@ -37,21 +46,34 @@ def test_static_pages_exist_and_the_app_links_the_privacy_page():
     privacy = (static / "privacy.html").read_text(encoding="utf-8")
     for topic in ("30 days", "never written to disk", "s.jlbou.dev", "Esri"):
         assert topic in privacy, topic
-    assert "csv.jlbou.dev/privacy" in (ROOT / "app.py").read_text(encoding="utf-8")
-
+    # every page of the analyzer links it
+    assert 'href="/privacy"' in (ROOT / "web" / "templates" / "base_app.html").read_text(encoding="utf-8")
 
 def _site_block():
     caddyfile = (ROOT / "deploy" / "caddy" / "Caddyfile").read_text(encoding="utf-8")
     return caddyfile[caddyfile.index("csv.jlbou.dev {"):caddyfile.index("s.jlbou.dev {")]
 
 
-def test_home_page_analyzer_and_bridge_are_routed():
+def test_home_page_and_analyzer_are_routed():
     site = _site_block()
-    for needed in ("handle /app/*", "reverse_proxy 127.0.0.1:8080", "handle /upload",
-                   "reverse_proxy 127.0.0.1:8081", "root * /srv/site", "/404.html"):
+    for needed in ("handle /app/*", "reverse_proxy 127.0.0.1:8082", "root * /srv/site", "/404.html"):
         assert needed in site, needed
-    # Delete links handed out before the move still work.
+    for gone in ("127.0.0.1:8080", "127.0.0.1:8081", "@delete_page"):
+        assert gone not in site, gone
+    # Delete links handed out before the move to /app still work.
     assert "query delete=*" in site and "redir @old_delete /app/?{query}" in site
+
+
+def test_old_addresses_lead_to_the_analyzer():
+    site = _site_block()
+    # /beta/a/<id>?focus=x -> /app/a/<id>?focus=x
+    assert "redir /beta /app/ 308" in site
+    beta = site[site.index("handle_path /beta/* {"):]
+    assert "redir * /app{uri} 308" in beta[:beta.index("\n\t}")]
+    # a home page opened before the switch posts its file to /upload
+    upload = site[site.index("@old_upload {"):]
+    assert "method POST" in upload and "rewrite * /app/analyses" in upload
+    assert "redir @old_upload_page / 303" in site and "not method POST" in site
 
 
 def test_home_page_loads_nothing_from_other_sites():
@@ -62,11 +84,9 @@ def test_home_page_loads_nothing_from_other_sites():
     assert "unsafe" not in csp and "http" not in csp
 
 
-def test_image_contains_the_bridge_and_the_site():
-    dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
-    assert "bridge.py" in dockerfile and "COPY website ./website" in dockerfile
+def test_requirements_cover_the_analyzer_and_the_site():
     requirements = (ROOT / "requirements.txt").read_text(encoding="utf-8")
-    for package in ("jinja2", "fastapi", "uvicorn", "python-multipart"):
+    for package in ("jinja2", "fastapi", "uvicorn", "python-multipart", "pyarrow", "altair"):
         assert package in requirements, package
 
 
@@ -75,36 +95,30 @@ def test_delete_links_point_to_the_analyzer():
     assert APP_URL.endswith("/app")
 
 
-def test_privacy_page_explains_the_drop_zone():
+def test_privacy_page_matches_the_analyzer():
     privacy = (ROOT / "deploy" / "caddy" / "static" / "privacy.html").read_text(encoding="utf-8")
-    assert "5 minutes" in privacy and "Community Cloud" not in privacy
+    assert "30 minutes" in privacy
+    for gone in ("Community Cloud", "Streamlit", "5 minutes", "upload service"):
+        assert gone not in privacy, gone
 
 
-def test_update_script_runs_the_app_at_app_and_keeps_uploads_in_memory():
+def test_update_script_runs_only_the_analyzer_with_memory_only_storage():
     script = (ROOT / "deploy" / "update.sh").read_text(encoding="utf-8")
-    for needed in ("STREAMLIT_SERVER_BASE_URL_PATH=app", "HANDOFF_DIR=/handoff", "type=tmpfs",
-                   "--tmpfs /tmp", "127.0.0.1:8080:8080", "127.0.0.1:8081:8081",
-                   "uvicorn --factory bridge:make_app", "python -m website.build --out /out",
-                   "caddy validate"):
+    for needed in ("csv-analyses", "size=512m", "type=tmpfs", "ANALYSES_DIR=/analyses", "--tmpfs /tmp",
+                   "127.0.0.1:8082:8082", "python -m website.build --out /out", "caddy validate"):
         assert needed in script, needed
+    for gone in ("8080", "8081", "bridge:make_app", "HANDOFF", "STREAMLIT"):
+        assert gone not in script, gone
 
 
-def test_the_new_analyzer_runs_at_beta_unindexed_with_memory_only_storage():
+def test_analyzer_is_not_indexed_and_sends_its_own_policy():
     site = _site_block()
-    start = site.index("handle /beta/*")
-    beta = site[start:site.index("reverse_proxy 127.0.0.1:8082", start)]
-    assert 'X-Robots-Tag "noindex, nofollow"' in beta
-    assert "Content-Security-Policy" not in beta  # the app sends its own; two would both apply
-    script = (ROOT / "deploy" / "update.sh").read_text(encoding="utf-8")
-    for needed in ("csv-analyses", "size=512m", "ANALYSES_DIR=/analyses", "web.app:make_app", "127.0.0.1:8082:8082"):
-        assert needed in script, needed
-    assert "COPY web ./web" in (ROOT / "Dockerfile").read_text(encoding="utf-8")
+    start = site.index("handle /app/* {")
+    block = site[start:site.index("reverse_proxy 127.0.0.1:8082", start)]
+    assert 'X-Robots-Tag "noindex, nofollow"' in block
+    assert "Content-Security-Policy" not in block  # the app sends its own; two would both apply
 
 
-def test_delete_links_open_the_new_delete_page():
-    site = _site_block()
-    block = site[site.index("@delete_page {"):site.index("# The analyzer (Streamlit")]
-    assert "path /app/" in block and "query delete=*" in block
-    assert "rewrite * /beta/?{query}" in block and "reverse_proxy 127.0.0.1:8082" in block
-    # it must come before the Streamlit route, or Streamlit answers first
-    assert site.index("handle @delete_page") < site.index("handle /app/*")
+def test_the_purge_job_runs_in_the_analyzer_container():
+    service = (ROOT / "deploy" / "systemd" / "csv-analyser-purge.service").read_text(encoding="utf-8")
+    assert "docker exec csv-web python -m utils.shares purge" in service

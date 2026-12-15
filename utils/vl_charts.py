@@ -1,13 +1,13 @@
 """Interactive charts (Vega-Lite, written with Altair), chosen by column type.
 
-Used both by the app (Streamlit) and by the HTML report (embedded with vega-embed),
+Used both by the analyzer (web/) and by the HTML report (embedded with vega-embed),
 so every chart exists once. Tooltips everywhere, zoom on time lines.
 
 Two rules keep them fast with big files:
   - Data is aggregated in pandas first (bins, counts, quartiles, group values):
     a chart receives at most a few hundred rows, never the whole file.
-  - Every function returns an alt.Chart and has no Streamlit code, so the
-    Vega-Lite JSON (chart.to_dict()) can be reused by any other frontend.
+  - Every function returns an alt.Chart and draws nothing itself: the
+    Vega-Lite JSON (chart.to_dict()) is what the pages embed.
 """
 import altair as alt
 import numpy as np

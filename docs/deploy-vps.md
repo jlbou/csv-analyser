@@ -8,18 +8,17 @@ Why a VPS and not Cloud Run: [ADR-0002](adr/0002-host-the-container-on-a-vps-ins
 browser ──https──▶ Caddy (:443, certificates from Let's Encrypt)
                      ├─ csv.jlbou.dev
                      │    ├─ /         product site (static files built from website/)
-                     │    ├─ /upload   upload bridge container (127.0.0.1:8081) ─┐ tmpfs volume
-                     │    ├─ /app/     analyzer container (127.0.0.1:8080) ◀─────┘ csv-handoff
-                     │    ├─ /beta/    new analyzer while it is built (127.0.0.1:8082, web/) ── tmpfs csv-analyses
+                     │    ├─ /app/     analyzer container csv-web (127.0.0.1:8082, web/) ── tmpfs csv-analyses
                      │    └─ /privacy  static page
                      ├─ s.jlbou.dev   ──▶ shared reports (files the app wrote, served as-is)
                      └─ jlbou.dev     ──▶ 302 to csv.jlbou.dev
 ```
 
 Why the site is static and the analyzer sits at `/app`: [ADR-0003](adr/0003-replace-streamlit-with-server-rendered-pages.md).
-A file dropped on the home page is posted to the bridge, which keeps it in a memory-only volume
-and sends the browser to `/app/?file=<id>`; the analyzer takes it once and it is gone
-(`utils/handoff.py`). Files nobody opens are deleted after 5 minutes.
+A file dropped on the home page is posted straight to the analyzer (`/app/analyses`), which keeps
+it in a memory-only volume while it is processed and the analysis for 30 minutes after the last
+click (`web/store.py`). Old addresses still work: `/beta/…` (where the analyzer was built) and
+`/upload` (where the home page posted before) lead to `/app`.
 
 Server configuration lives in the repository, in `deploy/`: the Caddyfile and its static pages
 (`deploy/caddy/`), the daily clean-up of expired share links (`deploy/systemd/`) and the script
@@ -64,19 +63,18 @@ sh /opt/csv-analyser/deploy/update.sh
 ```
 
 `deploy/update.sh` builds the image, builds the product site into `/var/lib/csv-analyser/site`
-and starts two containers from the same image: the analyzer (`csv-analyser`, Streamlit at `/app`)
-and the upload bridge (`csv-bridge`, `uvicorn bridge`). The first time, Caddy isn't running yet,
+and starts the analyzer (`csv-web`, FastAPI at `/app`). The first time, Caddy isn't running yet,
 so its last two lines fail; that is expected (step 3 starts it).
 
-- `127.0.0.1:8080` / `:8081`: reachable only from the server itself. Docker opens published
+- `127.0.0.1:8082`: reachable only from the server itself. Docker opens published
   ports without going through `ufw`, so publishing on all interfaces would expose them unencrypted.
 - `--memory`: a huge upload restarts a container, not the server.
 - `/var/lib/csv-analyser` belongs to uid 10001, the user the containers run as. It holds the
   usage counts (`USAGE_LOG`, see below), the share links (`SHARES_DIR`: `shares/public` is
   what `s.jlbou.dev` serves, `shares/meta` (dates and a hash of each delete key) is never served)
   and the built site (`site/`).
-- `csv-handoff` is a Docker volume of type `tmpfs` (128 MB, memory only) shared by the bridge and
-  the analyzer; the bridge's own `/tmp`, where uploads are buffered, is `tmpfs` too.
+- `csv-analyses` is a Docker volume of type `tmpfs` (512 MB, memory only) where analyses are kept
+  between clicks; the container's own `/tmp`, where uploads are buffered, is `tmpfs` too.
 
 ## 3. Domain and HTTPS
 
@@ -92,9 +90,11 @@ sudo docker run -d --name caddy --restart unless-stopped --network host -v /opt/
 
 What the Caddyfile does:
 - `csv.jlbou.dev`: the product site at `/` (a Content-Security-Policy that allows only the site's
-  own files, and a 404 page), the analyzer at `/app/`, the upload bridge at `/upload`, uploads up
-  to 32 MB, access log with shortened IPs kept 30 days, and the privacy page at `/privacy`. Delete
-  links made before the analyzer moved (`/?delete=…`) are redirected to `/app/?delete=…`.
+  own files, and a 404 page), the analyzer at `/app/` (it sends its own Content-Security-Policy),
+  uploads up to 32 MB, access log with shortened IPs kept 30 days, and the privacy page at
+  `/privacy`. Older addresses are kept working: delete links made before the analyzer moved
+  (`/?delete=…`) go to `/app/?delete=…`, `/beta/…` to `/app/…`, and a file posted to `/upload`
+  is handed to `/app/analyses`.
 - `s.jlbou.dev`: shared reports, on their own origin (report text comes from users), with
   `noindex`, `Referrer-Policy: no-referrer` (the link's address never reaches the map tile
   server) and a Content-Security-Policy that only allows the report's own inline code (with `eval`,
@@ -126,15 +126,34 @@ cd /opt/csv-analyser && git pull && sh deploy/update.sh
 
 ## Checking it works
 
-- `curl -s https://csv.jlbou.dev/app/_stcore/health` answers `ok`; `curl -sI https://csv.jlbou.dev` answers `200`;
+- `curl -s https://csv.jlbou.dev/app/healthz` answers `{"ok":true}`; `curl -sI https://csv.jlbou.dev` answers `200`;
   `curl -sI https://jlbou.dev` answers `302`.
-- Upload bridge: `curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' -F file=@/opt/csv-analyser/data/clients_purchases.csv https://csv.jlbou.dev/upload`
-  answers `303 https://csv.jlbou.dev/app/?file=…`.
-- `sudo docker ps` shows `csv-analyser`, `csv-bridge`, `csv-web` and `caddy` as `Up`;
-  `curl -s https://csv.jlbou.dev/beta/healthz` answers `{"ok":true}`.
+- Upload: `curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' -F file=@/opt/csv-analyser/data/clients_purchases.csv https://csv.jlbou.dev/app/analyses`
+  answers `303 https://csv.jlbou.dev/app/a/…`.
+- `sudo docker ps` shows `csv-web` and `caddy` as `Up`.
 - `curl -sI https://s.jlbou.dev/doesnotexist` answers `404` with the expired page.
-- Logs: `sudo docker logs --tail 50 csv-analyser`, `sudo docker logs --tail 50 csv-bridge`, `sudo docker logs --tail 50 caddy`.
+- Logs: `sudo docker logs --tail 50 csv-web`, `sudo docker logs --tail 50 caddy`.
 - Memory while analysing a big file: `sudo docker stats --no-stream; free -h`.
+
+## Removing Streamlit (once, after the switch to the new analyzer)
+
+Until 15 December 2026 `/app` was a Streamlit app (container `csv-analyser`) and the home page
+posted files to an upload bridge (container `csv-bridge`, volume `csv-handoff`). `update.sh` no
+longer starts or stops them: after deploying the switch and checking that `/app/` works, remove
+them by hand. Nothing in `/var/lib/csv-analyser` (usage counts, share links, the site) belongs to
+them, so it stays.
+
+```bash
+sudo docker ps -a --format '{{.Names}}\t{{.Image}}\t{{.Status}}'
+sudo docker rm -f csv-analyser csv-bridge
+sudo docker volume rm csv-handoff
+sudo cp /opt/csv-analyser/deploy/systemd/csv-analyser-purge.service /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl start csv-analyser-purge && journalctl -u csv-analyser-purge -n 5 --no-pager
+sudo docker image prune -f
+```
+
+The purge job used to run inside `csv-analyser`; the new service file runs it in `csv-web`.
+`docker image prune` removes only images no container uses (the old Streamlit build).
 
 ## Usage statistics
 
@@ -153,7 +172,7 @@ Two sources, both without cookies:
   names or contents. A summary per day:
 
   ```bash
-  sudo docker exec csv-analyser python -m utils.usage
+  sudo docker exec csv-web python -m utils.usage
   ```
 
   Neither source can tell whether someone comes back on another day: that needs accounts.

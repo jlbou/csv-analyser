@@ -1,6 +1,6 @@
 """Find problems in a dataset before analysing it.
 
-Works on already-typed data (see utils.types). No Streamlit here.
+Works on already-typed data (see utils.types).
 """
 import pandas as pd
 

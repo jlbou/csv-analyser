@@ -1,4 +1,4 @@
-"""Which columns to show by default: shared by both analyzers (Streamlit's ui.py and web/).
+"""Which columns to show by default: shared by the analyzer (web/) and the report.
 
 Plain functions of the typed data and its column types; no user interface here.
 """

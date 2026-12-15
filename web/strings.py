@@ -18,6 +18,7 @@ STRINGS = {
         "error.too_big": "That file is larger than {mb} MB. Compress it with gzip (.csv.gz) and try again.",
         "error.type": "Only .csv, .tsv, .txt and .csv.gz files can be analyzed.",
         "error.missing": "No file arrived. Choose a file and try again.",
+        "error.rate": "Too many files from your connection. Try again in an hour.",
         "error.busy": "The server is analyzing other files right now. Try again in a minute.",
         "error.unreadable": "This file can't be read: {reason}",
         "expired.heading": "This analysis is no longer here",

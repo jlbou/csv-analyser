@@ -1,11 +1,10 @@
 pandas==3.1.2
 numpy==2.5.5
-streamlit==1.68.0
 altair==6.4.0
-# Product site build and the upload bridge (see website/ and bridge.py).
+# The analyzer (web/) and the product site build (website/).
 jinja2==3.1.6
 fastapi==0.168.0
 uvicorn==0.56.0
 python-multipart==0.0.34
-# Parquet for analyses kept between clicks (web/store.py); Streamlit also needs it.
+# Parquet for analyses kept between clicks (web/store.py).
 pyarrow==26.0.1

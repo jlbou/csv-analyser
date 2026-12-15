@@ -25,27 +25,11 @@ csv.jlbou.dev {
 	}
 	redir @old_delete /app/?{query} 302
 
-	# Delete links (/app/?delete=…) open the new analyzer's delete page: it asks before
-	# deleting and looks like the rest of the site. Both analyzers share the same links.
-	@delete_page {
-		path /app/
-		query delete=*
-	}
-	handle @delete_page {
-		rewrite * /beta/?{query}
-		reverse_proxy 127.0.0.1:8082
-	}
-
-	# The analyzer (Streamlit, run with base path /app).
+	# The analyzer (web/: FastAPI). Analysis pages are private: not indexed (robots.txt
+	# also keeps crawlers out of /app/). Its Content-Security-Policy comes from the app
+	# itself (web/app.py), tested there. Delete links (/app/?delete=…) are its own page.
 	redir /app /app/ 308
 	handle /app/* {
-		reverse_proxy 127.0.0.1:8080
-	}
-
-	# The new analyzer while it is built (ADR-0003 phase 2, web/): not indexed, not linked.
-	# Its Content-Security-Policy comes from the app itself (web/app.py), tested there.
-	redir /beta /beta/ 308
-	handle /beta/* {
 		header {
 			X-Robots-Tag "noindex, nofollow"
 			X-Content-Type-Options "nosniff"
@@ -54,10 +38,28 @@ csv.jlbou.dev {
 		reverse_proxy 127.0.0.1:8082
 	}
 
-	# Upload bridge: the home page's drop zone posts here (bridge.py).
-	handle /upload {
-		reverse_proxy 127.0.0.1:8081
+	# Where the analyzer was built before it took over /app (links may still exist).
+	redir /beta /app/ 308
+	handle_path /beta/* {
+		redir * /app{uri} 308
 	}
+
+	# The home page's drop zone posted here before it posted to /app/analyses; a page
+	# opened before the switch may still do it.
+	# (redir runs before handle in Caddy, so it must not match the POST.)
+	@old_upload {
+		path /upload
+		method POST
+	}
+	handle @old_upload {
+		rewrite * /app/analyses
+		reverse_proxy 127.0.0.1:8082
+	}
+	@old_upload_page {
+		path /upload
+		not method POST
+	}
+	redir @old_upload_page / 303
 
 	handle /privacy {
 		root * /etc/caddy/static

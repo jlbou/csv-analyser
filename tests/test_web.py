@@ -139,13 +139,13 @@ def test_every_template_key_exists():
 # ---------------------------------------------------------------- pages
 
 def test_upload_page_is_not_indexed(client):
-    html = client.get("/beta/").text
+    html = client.get("/app/").text
     assert '<meta name="robots" content="noindex">' in html
-    assert 'action="/beta/analyses"' in html and 'enctype="multipart/form-data"' in html
+    assert 'action="/app/analyses"' in html and 'enctype="multipart/form-data"' in html
 
 
 def test_uploading_a_file_opens_its_analysis(client):
-    response = client.post("/beta/analyses", files={"file": ("prices.csv", CSV, "text/csv")})
+    response = client.post("/app/analyses", files={"file": ("prices.csv", CSV, "text/csv")})
     assert response.status_code == 303
     wait_done(client, response.headers["location"])
     page = client.get(response.headers["location"])
@@ -155,12 +155,12 @@ def test_uploading_a_file_opens_its_analysis(client):
 
 
 def test_a_compressed_file_works(client):
-    response = client.post("/beta/analyses", files={"file": ("p.csv.gz", gzip.compress(CSV), "application/gzip")})
+    response = client.post("/app/analyses", files={"file": ("p.csv.gz", gzip.compress(CSV), "application/gzip")})
     assert response.status_code == 303
 
 
 def test_the_sample_opens_without_uploading(client):
-    response = client.post("/beta/sample")
+    response = client.post("/app/sample")
     wait_done(client, response.headers["location"])
     page = client.get(response.headers["location"])
     assert "clients_purchases.csv" in page.text and "500 rows, 19 columns" in page.text
@@ -173,12 +173,12 @@ def test_the_sample_opens_without_uploading(client):
     ({}, 422, "No file arrived"),
 ])
 def test_bad_files_get_a_clear_message(client, files, status, message):
-    response = client.post("/beta/analyses", files=files or {"other": ("a", b"", "text/plain")})
+    response = client.post("/app/analyses", files=files or {"other": ("a", b"", "text/plain")})
     assert response.status_code == status and message in response.text
 
 
 def test_a_file_that_cant_be_read_says_why_on_its_page(client):
-    response = client.post("/beta/analyses", files={"file": ("bin.csv", b"a,b\n", "text/csv")})
+    response = client.post("/app/analyses", files={"file": ("bin.csv", b"a,b\n", "text/csv")})
     part = wait_done(client, response.headers["location"])
     assert part.headers["X-Analysis-Status"] == "error"
     page = client.get(response.headers["location"])
@@ -187,24 +187,24 @@ def test_a_file_that_cant_be_read_says_why_on_its_page(client):
 
 def test_a_file_over_the_limit_is_refused(client):
     big = b"a\n" + b"1\n" * (15 * 1024 * 1024 + 1)  # just over 30 MB
-    response = client.post("/beta/analyses", files={"file": ("big.csv", big, "text/csv")})
+    response = client.post("/app/analyses", files={"file": ("big.csv", big, "text/csv")})
     assert response.status_code == 413 and "larger than 30 MB" in response.text
 
 
 def test_an_unknown_or_expired_analysis_says_so(client):
-    response = client.get("/beta/a/" + "A" * 22)
+    response = client.get("/app/a/" + "A" * 22)
     assert response.status_code == 404 and "no longer here" in response.text
 
 
 def test_too_many_files_at_once_are_turned_away(store):
     with TestClient(create_app(store, max_reads=0, max_waiting=0), follow_redirects=False) as client:
-        response = client.post("/beta/sample")
+        response = client.post("/app/sample")
     assert response.status_code == 503 and "Try again in a minute" in response.text
 
 
 def test_the_page_escapes_names_from_the_file(client):
     evil = b'<script>alert(1)</script>;b\n1;2\n'
-    response = client.post("/beta/analyses", files={"file": ("<img src=x>.csv", evil, "text/csv")})
+    response = client.post("/app/analyses", files={"file": ("<img src=x>.csv", evil, "text/csv")})
     wait_done(client, response.headers["location"])
     page = client.get(response.headers["location"]).text
     assert "<script>alert(1)</script>" not in page and "<img src=x>" not in page
@@ -213,7 +213,7 @@ def test_the_page_escapes_names_from_the_file(client):
 def test_each_step_is_timed_without_logging_names(client, caplog):
     import logging
     caplog.set_level(logging.INFO, logger="uvicorn.error")
-    response = client.post("/beta/analyses", files={"file": ("secret-name.csv", CSV, "text/csv")})
+    response = client.post("/app/analyses", files={"file": ("secret-name.csv", CSV, "text/csv")})
     assert "total;dur=" in response.headers["Server-Timing"]
     wait_done(client, response.headers["location"])
     lines = [r.getMessage() for r in caplog.records if r.getMessage().startswith("timing")]
@@ -248,11 +248,11 @@ def test_known_columns_show_before_the_types(store):
 
 
 def test_the_part_endpoint_reports_status_and_is_not_cached(client):
-    response = client.post("/beta/sample")
+    response = client.post("/app/sample")
     part = wait_done(client, response.headers["location"])
     assert part.headers["X-Analysis-Status"] == "done" and part.headers["Cache-Control"] == "no-store"
     assert "<html" not in part.text and "Statistics" in part.text
-    gone = client.get("/beta/a/" + "A" * 22 + "/part")
+    gone = client.get("/app/a/" + "A" * 22 + "/part")
     assert gone.status_code == 404 and gone.headers["X-Analysis-Status"] == "expired"
 
 
@@ -260,7 +260,7 @@ def test_the_part_endpoint_reports_status_and_is_not_cached(client):
 
 def test_long_lists_fold_away(client):
     wide = ",".join(f"c{i}" for i in range(30)) + "\n" + ",".join("" if i % 2 else "1" for i in range(30)) * 1 + "\n"
-    response = client.post("/beta/analyses", files={"file": ("wide.csv", wide.encode(), "text/csv")})
+    response = client.post("/app/analyses", files={"file": ("wide.csv", wide.encode(), "text/csv")})
     wait_done(client, response.headers["location"])
     html = client.get(response.headers["location"]).text
     assert "Show all 30 columns" in html and 'id="column-search"' in html
@@ -273,7 +273,7 @@ def page_context_of(store, file_id):
 
 
 def test_the_column_card_starts_on_the_column_people_want_to_explain(client):
-    response = client.post("/beta/sample")
+    response = client.post("/app/sample")
     wait_done(client, response.headers["location"])
     html = client.get(response.headers["location"]).text
     card = html[html.index('id="card-column"'):]
@@ -292,7 +292,7 @@ def test_guess_focus_prefers_exact_names_then_words():
 # ---------------------------------------------------------------- changing column types
 
 def done_analysis(client):
-    response = client.post("/beta/analyses", files={"file": ("prices.csv", CSV, "text/csv")})
+    response = client.post("/app/analyses", files={"file": ("prices.csv", CSV, "text/csv")})
     location = response.headers["location"]
     wait_done(client, location)
     return location
@@ -331,7 +331,7 @@ def test_impossible_changes_are_refused(client, data):
 
 
 def test_changing_types_of_an_unknown_analysis(client):
-    response = client.post("/beta/a/" + "A" * 22 + "/types", data={"col0": "text"})
+    response = client.post("/app/a/" + "A" * 22 + "/types", data={"col0": "text"})
     assert response.status_code == 404
 
 
@@ -373,7 +373,7 @@ BCN = ("neighbourhood,latitude,longitude,price,reviews,when\n"
 
 
 def open_bcn(client, query=""):
-    response = client.post("/beta/analyses", files={"file": ("bcn.csv", BCN, "text/csv")})
+    response = client.post("/app/analyses", files={"file": ("bcn.csv", BCN, "text/csv")})
     location = response.headers["location"]
     wait_done(client, location)
     return location, client.get(location + query)
@@ -418,7 +418,7 @@ def test_type_changes_keep_the_choices_in_the_address(client):
 
 
 def test_a_file_without_coordinates_or_groups(client):
-    response = client.post("/beta/analyses", files={"file": ("n.csv", b"a,b\n" + b"".join(
+    response = client.post("/app/analyses", files={"file": ("n.csv", b"a,b\n" + b"".join(
         f"{i},{i * 2 % 7}\n".encode() for i in range(30)), "text/csv")})
     wait_done(client, response.headers["location"])
     html = client.get(response.headers["location"]).text
@@ -426,7 +426,7 @@ def test_a_file_without_coordinates_or_groups(client):
 
 
 def test_the_analyzer_sends_its_content_security_policy(client):
-    csp = client.get("/beta/").headers["Content-Security-Policy"]
+    csp = client.get("/app/").headers["Content-Security-Policy"]
     assert "script-src 'self' 'unsafe-eval'" in csp and "'unsafe-inline'" not in csp
     assert "https://*.arcgisonline.com" in csp and "frame-ancestors 'none'" in csp
 
@@ -499,11 +499,11 @@ def test_sharing_needs_consent_then_gives_both_links(full_client):
     assert f"https://s.jlbou.dev/{share_id}" in done.text
     key = re.search(rf"\?delete={share_id}&amp;key=([A-Za-z0-9_-]+)", done.text).group(1)
 
-    confirm = full_client.get(f"/beta/?delete={share_id}&key={key}")
+    confirm = full_client.get(f"/app/?delete={share_id}&key={key}")
     assert "Delete this link" in confirm.text and published[0].exists()  # opening deletes nothing
-    wrong = full_client.post("/beta/delete", data={"delete": share_id, "key": "nope"})
+    wrong = full_client.post("/app/delete", data={"delete": share_id, "key": "nope"})
     assert wrong.status_code == 404 and published[0].exists()
-    gone = full_client.post("/beta/delete", data={"delete": share_id, "key": key})
+    gone = full_client.post("/app/delete", data={"delete": share_id, "key": key})
     assert "The link was deleted" in gone.text and not published[0].exists()
     events = full_client.usage.read_text()
     assert '"event": "share_created"' in events and '"event": "share_deleted"' in events
@@ -515,8 +515,8 @@ def test_without_a_shares_folder_sharing_says_so(client):
 
 
 def test_uploads_and_visits_are_counted_without_names(full_client):
-    full_client.get("/beta/")
-    response = full_client.post("/beta/analyses", files={"file": ("secret-name.csv", CSV, "text/csv")})
+    full_client.get("/app/")
+    response = full_client.post("/app/analyses", files={"file": ("secret-name.csv", CSV, "text/csv")})
     wait_done(full_client, response.headers["location"])
     import time
     for _ in range(100):  # the count is written just after the page says "done"
@@ -537,7 +537,7 @@ def test_a_bug_while_processing_ends_the_wait_with_an_error(client, monkeypatch,
     import web.store as module
     caplog.set_level(logging.ERROR, logger="uvicorn.error")
     monkeypatch.setattr(module, "infer_column_types", lambda raw: 1 / 0)
-    response = client.post("/beta/analyses", files={"file": ("prices.csv", CSV, "text/csv")})
+    response = client.post("/app/analyses", files={"file": ("prices.csv", CSV, "text/csv")})
     part = wait_done(client, response.headers["location"], timeout=10)
     assert part.headers["X-Analysis-Status"] == "error" and "went wrong on our side" in part.text
     assert any("ZeroDivisionError" in (r.exc_text or "") or r.exc_info for r in caplog.records)
@@ -559,3 +559,28 @@ def test_a_moment_of_access_denied_is_retried(store, monkeypatch):
     file_id = store.add_upload(CSV, "prices.csv")
     store.process(file_id)
     assert store.progress(file_id).status == "done" and refusals["left"] == 0
+
+
+def test_one_visitor_can_send_only_so_many_files_an_hour(store):
+    from utils.shares import RateLimiter
+    with TestClient(create_app(store, limiter=RateLimiter(limit=2)), follow_redirects=False) as client:
+        me = {"X-Forwarded-For": "203.0.113.7"}
+        for _ in range(2):
+            assert client.post("/app/sample", headers=me).status_code == 303
+        blocked = client.post("/app/analyses", headers={**me, "X-Upload": "fetch"},
+                              files={"file": ("prices.csv", CSV, "text/csv")})
+        assert blocked.status_code == 429 and "Too many files" in blocked.json()["message"]
+        # someone else is not affected
+        assert client.post("/app/sample", headers={"X-Forwarded-For": "198.51.100.1"}).status_code == 303
+
+
+def test_every_page_links_the_privacy_page(client):
+    assert 'href="/privacy"' in client.get("/app/").text
+    location = client.post("/app/sample").headers["location"]
+    assert 'href="/privacy"' in client.get(location).text
+
+
+def test_no_cookies(client):
+    location = client.post("/app/sample").headers["location"]
+    for response in (client.get("/app/"), client.get(location)):
+        assert "set-cookie" not in response.headers

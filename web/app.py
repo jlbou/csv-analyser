@@ -1,7 +1,6 @@
 """The new analyzer (ADR-0003 phase 2): FastAPI + Jinja2, pages rendered on the server.
 
-It is built at /beta/ while Streamlit keeps serving /app/; docs/phase-2-parity.md says
-what it must do before it takes over. Run:
+It serves /app/ (it replaced the Streamlit version: ADR-0003, docs/phase-2-parity.md). Run:
 
     ANALYSES_DIR=/analyses uvicorn --factory web.app:make_app --host 0.0.0.0 --port 8082
 
@@ -33,7 +32,7 @@ from datetime import datetime, timezone
 from urllib.parse import quote
 
 from utils.report import ReportOptions, add_share_header, build_report
-from utils.shares import APP_URL, SHARE_BASE_URL, TTL, ShareError, ShareStore
+from utils.shares import APP_URL, SHARE_BASE_URL, TTL, RateLimiter, ShareError, ShareStore
 from utils.shares import ENV_VAR as SHARES_ENV_VAR
 from utils.types import ColumnType
 from utils.usage import log_event
@@ -55,7 +54,7 @@ def asset_url(path: str) -> str:
 
 ROOT = Path(__file__).resolve().parents[1]
 ANALYSES_ENV_VAR = "ANALYSES_DIR"
-BASE = os.environ.get("ANALYZER_BASE", "/beta")  # becomes "/app" at the switch
+BASE = os.environ.get("ANALYZER_BASE", "/app")
 MAX_UPLOAD_MB = 30
 ALLOWED_SUFFIXES = (".csv", ".tsv", ".txt", ".gz")
 SAMPLE = ROOT / "data" / "clients_purchases.csv"
@@ -66,14 +65,17 @@ CSP = ("default-src 'self'; script-src 'self' 'unsafe-eval'; style-src 'self'; f
        "frame-ancestors 'none'; base-uri 'none'")
 MAX_CONCURRENT_READS = 2
 MAX_WAITING = 4  # files that may wait for a free slot; more are turned away
+UPLOADS_PER_HOUR = int(os.environ.get("UPLOADS_PER_HOUR", "30"))  # per visitor address
 PURGE_EVERY = 60  # seconds
 
 
 def create_app(store: AnalysisStore, base: str = BASE, max_reads: int = MAX_CONCURRENT_READS,
-               max_waiting: int = MAX_WAITING, shares: ShareStore | None = None) -> FastAPI:
+               max_waiting: int = MAX_WAITING, shares: ShareStore | None = None,
+               limiter: RateLimiter | None = None) -> FastAPI:
     # Files are processed in the background, at most max_reads at once; a few more may wait.
     workers = ThreadPoolExecutor(max_workers=max(max_reads, 1), thread_name_prefix="analysis")
     slots = threading.BoundedSemaphore(max_reads + max_waiting) if max_reads else None
+    limiter = limiter or RateLimiter(limit=UPLOADS_PER_HOUR)  # one visitor can't fill the queue
     t = translator("en")
     templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
     templates.env.globals.update(t=t, base=base, max_mb=MAX_UPLOAD_MB, asset=asset_url)
@@ -127,6 +129,12 @@ def create_app(store: AnalysisStore, base: str = BASE, max_reads: int = MAX_CONC
     def page(request, template, code=200, **context):
         return templates.TemplateResponse(request, template, context, status_code=code)
 
+    def client_of(request):
+        # Behind Caddy the visitor's address is in X-Forwarded-For (Caddy replaces any value
+        # the visitor sent); without Caddy, the socket's address.
+        return (request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+                or (request.client.host if request.client else "unknown"))
+
     def wants_json(request):
         # The upload page's script compresses the file and sends it with fetch().
         return request.headers.get("x-upload") == "fetch"
@@ -156,6 +164,8 @@ def create_app(store: AnalysisStore, base: str = BASE, max_reads: int = MAX_CONC
 
     def start(request, content, name):
         """Keep the file, process it in the background and go to its page straight away."""
+        if not limiter.allow(client_of(request)):
+            return upload_page(request, t("error.rate"), status=429)
         if slots is None or not slots.acquire(blocking=False):
             return upload_page(request, t("error.busy"), status=503)
         try:
@@ -244,8 +254,7 @@ def create_app(store: AnalysisStore, base: str = BASE, max_reads: int = MAX_CONC
         if form.get("agree") != "yes":
             return share_page(request, analysis, view, error=t("share.must_agree"), code=422)
         expires = datetime.now(timezone.utc) + TTL
-        client = (request.headers.get("x-forwarded-for", "").split(",")[0].strip()
-                  or (request.client.host if request.client else "unknown"))
+        client = client_of(request)
 
         def make():
             report_html = build_report(analysis.df, analysis.types, report_options(analysis, view))

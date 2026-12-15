@@ -1,9 +1,9 @@
 """Anonymous usage counts, to learn whether people use the app (ADR-0001, step 2).
 
 One JSON line per event in the file named by the USAGE_LOG environment variable;
-without it (local runs, Streamlit Community Cloud) nothing is written.
+without it (local runs) nothing is written.
 
-What is recorded: the time, the kind of event, a random id per browser session
+What is recorded: the time, the kind of event, a random id per analysis
 (not stored in the browser, so it can't follow anyone across visits) and the
 shape of the data: rows, columns and size. Never file names or contents.
 
