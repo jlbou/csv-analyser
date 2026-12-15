@@ -1,6 +1,6 @@
 # CSV Analyzer
 
-[![tests](https://github.com/jlbou/csv-analyser/actions/workflows/tests.yml/badge.svg)](https://github.com/jlbou/csv-analyser/actions/workflows/tests.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![tests](https://github.com/jlbou/csv-analyser/actions/workflows/tests.yml/badge.svg)](https://github.com/jlbou/csv-analyser/actions/workflows/tests.yml) [![PyPI](https://img.shields.io/pypi/v/csv-analyzer.svg)](https://pypi.org/project/csv-analyzer/) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 Open a CSV file and get, in seconds and without writing code: what each column is, what is wrong with the data, and interactive charts of what matters. It runs on your own computer, so the data never leaves it. It also writes a single-file HTML report you can send to anyone.
 
@@ -22,10 +22,10 @@ There are good open-source profiling libraries for people who write Python in no
 Python 3.12 or newer. With [pipx](https://pipx.pypa.io), which keeps it apart from your other Python packages:
 
 ```bash
-pipx install git+https://github.com/jlbou/csv-analyser.git
+pipx install csv-analyzer
 ```
 
-Or with pip, in a virtual environment: `pip install git+https://github.com/jlbou/csv-analyser.git`.
+Or with pip, in a virtual environment: `pip install csv-analyzer`. The latest unreleased changes: `pipx install git+https://github.com/jlbou/csv-analyser.git`.
 
 ## Use
 
@@ -100,7 +100,7 @@ The pages are rendered on the server and charts are drawn in the browser by Vega
 
 ## Contributing
 
-Issues are welcome, especially a CSV that is read wrongly. Attach a few rows, with anything private removed. For a pull request, keep it small and add a test that fails without the change. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
+Issues are welcome, especially a CSV that is read wrongly. Attach a few rows, with anything private removed. For a pull request, keep it small and add a test that fails without the change. Changes are listed in [CHANGELOG.md](CHANGELOG.md); how a version is published, in [docs/releasing.md](docs/releasing.md).
 
 ## License
 
