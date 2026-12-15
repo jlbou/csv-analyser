@@ -74,14 +74,19 @@ def test_gzip_file():
     assert len(loaded.df) == 2
 
 
-def test_gzip_bomb_is_rejected(monkeypatch):
+def test_gzip_bomb_is_rejected():
     import gzip
-    import csv_analyzer.utils.loader as loader
-    monkeypatch.setattr(loader, "MAX_FILE_BYTES", 1000)
     bomb = gzip.compress(b"a,b\n" + b"1,2\n" * 10_000)  # small compressed, 40 KB decompressed
     assert len(bomb) < 1000
     with pytest.raises(CSVLoadError, match="larger than"):
-        load_csv(bomb)
+        load_csv(bomb, max_bytes=1000)
+
+
+def test_the_size_limit_can_be_raised():
+    big = b"a,b\n" + b"1,2\n" * 10_000
+    with pytest.raises(CSVLoadError):
+        load_csv(big, max_bytes=1000)
+    assert load_csv(big, max_bytes=100_000).df.shape == (10_000, 2)
 
 
 def test_damaged_gzip():

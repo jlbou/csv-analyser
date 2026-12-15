@@ -172,7 +172,7 @@ Two sources, both without cookies:
   names or contents. A summary per day:
 
   ```bash
-  sudo docker exec csv-web python -m csv_analyzer.utils.usage
+  sudo docker exec csv-web csv-analyzer usage
   ```
 
   Neither source can tell whether someone comes back on another day: that needs accounts.
@@ -187,7 +187,7 @@ Two sources, both without cookies:
 Shortcuts on the server, added once to `~/.bashrc`:
 
 ```bash
-stats()  { sudo docker exec csv-web python -m csv_analyzer.utils.usage "$@"; }
+stats()  { sudo docker exec csv-web csv-analyzer usage "$@"; }
 visits() { sudo python3 /opt/csv-analyser/deploy/visits.py "$@"; }
 ```
 

@@ -4,4 +4,4 @@ After=docker.service
 
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/docker exec csv-web python -m csv_analyzer.utils.shares purge
+ExecStart=/usr/bin/docker exec csv-web csv-analyzer purge-shares

@@ -13,7 +13,11 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install -r requirements.txt
 
+COPY pyproject.toml README.md ./
 COPY csv_analyzer ./csv_analyzer
+# Installs the package itself (its dependencies are already pinned above), for the
+# csv-analyzer command the server's maintenance jobs use (docs/deploy-vps.md).
+RUN pip install --no-deps .
 
 # Don't run as root inside the container.
 RUN useradd --create-home --uid 10001 app

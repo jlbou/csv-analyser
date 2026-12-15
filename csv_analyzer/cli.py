@@ -1,0 +1,200 @@
+"""The `csv-analyzer` command.
+
+    csv-analyzer                        open the analyzer in your browser (runs on this computer)
+    csv-analyzer report data.csv        write data_report.html without opening anything
+    csv-analyzer usage | purge-shares   maintenance of the public server (see docs/deploy-vps.md)
+
+Nothing here sends data anywhere: the analyzer listens only on this computer (127.0.0.1)
+unless --host says otherwise, and keeps analyses in a temporary folder deleted when it stops.
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import shutil
+import socket
+import sys
+import tempfile
+import threading
+import time
+import webbrowser
+from importlib.metadata import PackageNotFoundError, version
+from pathlib import Path
+
+DEFAULT_PORT = 8765
+LOCAL_MAX_MB = 500  # largest file, sent or decompressed, when running on your own computer
+
+
+def _version() -> str:
+    try:
+        return version("csv-analyzer")
+    except PackageNotFoundError:  # running from a checkout that isn't installed
+        return "dev"
+
+
+def _report_name(source: Path) -> str:
+    stem = source.name
+    for suffix in (".gz", ".csv", ".tsv", ".txt"):
+        stem = stem[: -len(suffix)] if stem.lower().endswith(suffix) else stem
+    return f"{stem or 'data'}_report.html"
+
+
+# --------------------------------------------------------------------------- report
+
+def report(args) -> int:
+    """Load a file, detect its types and write the same HTML report the analyzer downloads."""
+    from csv_analyzer.utils.chart_helpers import PALETTES
+    from csv_analyzer.utils.loader import CSVLoadError, load_csv
+    from csv_analyzer.utils.report import build_report
+    from csv_analyzer.utils.types import apply_types, infer_column_types
+    from csv_analyzer.web.charts import View, report_options
+
+    source = Path(args.file)
+    if not source.is_file():
+        print(f"error: {source} is not a file", file=sys.stderr)
+        return 2
+    if args.palette and args.palette not in PALETTES:
+        print(f"error: unknown palette {args.palette!r}; choose one of: {', '.join(PALETTES)}", file=sys.stderr)
+        return 2
+    try:
+        loaded = load_csv(source, max_bytes=args.max_mb * 1024 * 1024)
+    except CSVLoadError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    raw = loaded.df
+    for column in (args.focus, args.group):
+        if column and column not in raw.columns:
+            print(f"error: no column named {column!r}. Columns: {', '.join(map(str, raw.columns))}", file=sys.stderr)
+            return 2
+
+    types = infer_column_types(raw)
+    df, failed = apply_types(raw, types)
+    view = View(focus=args.focus, group=args.group, agg=args.agg, palette=args.palette)
+    html = build_report(df, types, report_options(df, types, source.name, view))
+
+    out = Path(args.output) if args.output else Path.cwd() / _report_name(source)
+    out.write_text(html, encoding="utf-8")
+    log = sys.stderr
+    print(f"{source.name}: {df.shape[0]:,} rows, {df.shape[1]} columns "
+          f"(separator {loaded.separator!r}, encoding {loaded.encoding})", file=log)
+    for column, count in failed.items():
+        if count:
+            print(f"  {column}: {count:,} values could not be read as {types[column].value} and were left empty", file=log)
+    print(out)  # on stdout alone, so a script can use it
+    return 0
+
+
+# --------------------------------------------------------------------------- serve
+
+def _free_port(host: str, wanted: int) -> int:
+    """The wanted port, or the next free one (another analyzer may already be running)."""
+    for port in range(wanted, wanted + 20):
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            try:
+                s.bind((host, port))
+                return port
+            except OSError:
+                continue
+    raise SystemExit(f"error: no free port between {wanted} and {wanted + 19}")
+
+
+def _open_when_ready(host: str, port: int, url: str) -> None:
+    def wait_and_open():
+        for _ in range(100):  # up to 10 s
+            try:
+                with socket.create_connection((host, port), timeout=0.2):
+                    break
+            except OSError:
+                time.sleep(0.1)
+        webbrowser.open(url)
+    threading.Thread(target=wait_and_open, daemon=True).start()
+
+
+def serve(args) -> int:
+    """Run the analyzer for this computer only, and open it in the browser."""
+    import uvicorn
+
+    from csv_analyzer.web.app import create_app
+    from csv_analyzer.web.store import AnalysisStore
+
+    folder = Path(tempfile.mkdtemp(prefix="csv-analyzer-"))
+    try:
+        store = AnalysisStore(folder, max_file_bytes=args.max_mb * 1024 * 1024)
+        app = create_app(store, local=True, max_upload_mb=args.max_mb)
+        port = _free_port(args.host, args.port)
+        url = f"http://{'127.0.0.1' if args.host in ('0.0.0.0', '') else args.host}:{port}/app/"
+        print(f"CSV Analyzer {_version()} is running at {url}  (Ctrl+C to stop)")
+        if args.host not in ("127.0.0.1", "localhost"):
+            print(f"warning: listening on {args.host}: other computers on your network can open it.")
+        if not args.no_browser:
+            _open_when_ready("127.0.0.1" if args.host in ("0.0.0.0", "") else args.host, port, url)
+        uvicorn.run(app, host=args.host, port=port, log_level="warning")
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)  # the analyses go with the analyzer
+    return 0
+
+
+# --------------------------------------------------------------------------- server maintenance
+
+def usage(args) -> int:
+    from csv_analyzer.utils import usage as usage_log
+    usage_log.main(["usage", *([args.file] if args.file else [])])
+    return 0
+
+
+def purge_shares(args) -> int:
+    from csv_analyzer.utils import shares
+    if shares.store_from_env() is None:
+        print(f"error: set {shares.ENV_VAR} to the share links folder", file=sys.stderr)
+        return 2
+    shares.main(["shares", "purge"])
+    return 0
+
+
+# --------------------------------------------------------------------------- entry point
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="csv-analyzer",
+        description="Analyze CSV files on your own computer: summary, data quality checks and "
+                    "interactive charts. With no command, opens the analyzer in your browser.")
+    parser.add_argument("--version", action="version", version=f"%(prog)s {_version()}")
+    commands = parser.add_subparsers(dest="command", metavar="COMMAND")
+
+    def serve_options(p):
+        p.add_argument("--port", type=int, default=DEFAULT_PORT, help=f"port to listen on (default {DEFAULT_PORT}, or the next free one)")
+        p.add_argument("--host", default="127.0.0.1", help="address to listen on (default 127.0.0.1: this computer only)")
+        p.add_argument("--no-browser", action="store_true", help="don't open the browser")
+        p.add_argument("--max-mb", type=int, default=LOCAL_MAX_MB, help=f"largest file, in MB (default {LOCAL_MAX_MB})")
+        p.set_defaults(handler=serve)
+
+    serve_options(parser)
+    serve_options(commands.add_parser("serve", help="open the analyzer in your browser (the default)"))
+
+    p = commands.add_parser("report", help="write the HTML report of a CSV file",
+                            description="Write a self-contained HTML report (the one the analyzer downloads).")
+    p.add_argument("file", help="a .csv, .tsv, .txt or .csv.gz file")
+    p.add_argument("-o", "--output", help="where to write it (default: <file name>_report.html here)")
+    p.add_argument("--focus", help="the numeric column to explain (default: guessed from the names)")
+    p.add_argument("--group", help="the column to group by in the relationship chart")
+    p.add_argument("--agg", choices=("mean", "sum", "median", "count"), help="how to combine values per group")
+    p.add_argument("--palette", help="chart colours: blue (default), teal, violet, green or amber")
+    p.add_argument("--max-mb", type=int, default=LOCAL_MAX_MB, help=f"largest file, in MB (default {LOCAL_MAX_MB})")
+    p.set_defaults(handler=report)
+
+    p = commands.add_parser("usage", help="(server) daily usage counts from USAGE_LOG")
+    p.add_argument("file", nargs="?", help="the usage log (default: $USAGE_LOG)")
+    p.set_defaults(handler=usage)
+
+    p = commands.add_parser("purge-shares", help="(server) delete expired share links in SHARES_DIR")
+    p.set_defaults(handler=purge_shares)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    return args.handler(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

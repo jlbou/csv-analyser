@@ -71,14 +71,19 @@ PURGE_EVERY = 60  # seconds
 
 def create_app(store: AnalysisStore, base: str = BASE, max_reads: int = MAX_CONCURRENT_READS,
                max_waiting: int = MAX_WAITING, shares: ShareStore | None = None,
-               limiter: RateLimiter | None = None) -> FastAPI:
+               limiter: RateLimiter | None = None, local: bool = False,
+               max_upload_mb: int = MAX_UPLOAD_MB) -> FastAPI:
+    """local: running on the visitor's own computer (`csv-analyzer`): no upload limit per hour,
+    no privacy page or share links (those belong to the public server), and / opens the tool."""
     # Files are processed in the background, at most max_reads at once; a few more may wait.
     workers = ThreadPoolExecutor(max_workers=max(max_reads, 1), thread_name_prefix="analysis")
     slots = threading.BoundedSemaphore(max_reads + max_waiting) if max_reads else None
-    limiter = limiter or RateLimiter(limit=UPLOADS_PER_HOUR)  # one visitor can't fill the queue
+    # One visitor can't fill the public server's queue; on your own computer, no limit.
+    limiter = limiter or RateLimiter(limit=10**9 if local else UPLOADS_PER_HOUR)
     t = translator("en")
     templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
-    templates.env.globals.update(t=t, base=base, max_mb=MAX_UPLOAD_MB, asset=asset_url)
+    templates.env.globals.update(t=t, base=base, max_mb=max_upload_mb, asset=asset_url, local=local,
+                                 sharing=shares is not None)
 
     @contextlib.asynccontextmanager
     async def lifespan(_app):
@@ -205,10 +210,8 @@ def create_app(store: AnalysisStore, base: str = BASE, max_reads: int = MAX_CONC
 
     def report_options(analysis, view):
         """The report matches the page: same focus, comparison and colours."""
-        from csv_analyzer.web.charts import resolve
-        chosen = resolve(analysis.df, analysis.types, view)
-        return ReportOptions(file_name=analysis.name, focus=chosen["focus"], group=chosen["group"],
-                             agg=chosen["agg"] or "mean", coordinates=chosen["coordinates"], palette=view.palette)
+        from csv_analyzer.web.charts import report_options as options_for
+        return options_for(analysis.df, analysis.types, analysis.name, view)
 
     @app.get(f"{base}/a/{{analysis_id}}/report")
     def report(request: Request, analysis_id: str):
@@ -276,9 +279,9 @@ def create_app(store: AnalysisStore, base: str = BASE, max_reads: int = MAX_CONC
             return upload_page(request, t("error.missing"), status=422)
         if not file.filename.lower().endswith(ALLOWED_SUFFIXES):
             return upload_page(request, t("error.type"), status=422)
-        content = file.file.read(MAX_UPLOAD_MB * 1024 * 1024 + 1)
-        if len(content) > MAX_UPLOAD_MB * 1024 * 1024:
-            return upload_page(request, t("error.too_big", mb=MAX_UPLOAD_MB), status=413)
+        content = file.file.read(max_upload_mb * 1024 * 1024 + 1)
+        if len(content) > max_upload_mb * 1024 * 1024:
+            return upload_page(request, t("error.too_big", mb=max_upload_mb), status=413)
         if not content:
             return upload_page(request, t("error.unreadable", reason="The file is empty."), status=422)
         name = file.filename.replace("\\", "/").rsplit("/", 1)[-1][:200]
@@ -364,6 +367,11 @@ def create_app(store: AnalysisStore, base: str = BASE, max_reads: int = MAX_CONC
     @app.get(f"{base}/healthz")
     def health():
         return {"ok": True}
+
+    if local and base:
+        @app.get("/", include_in_schema=False)
+        def home():
+            return RedirectResponse(f"{base}/", status_code=307)
 
     return app
 

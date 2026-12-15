@@ -12,7 +12,7 @@ def test_upload_limit_fits_the_proxy():
 
 def test_image_contains_every_module_the_app_needs():
     dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
-    for needed in ("COPY csv_analyzer ./csv_analyzer", "requirements.txt"):
+    for needed in ("COPY csv_analyzer ./csv_analyzer", "requirements.txt", "pip install --no-deps ."):
         assert needed in dockerfile, needed
     for gone in ("app.py", "ui.py", "bridge.py", ".streamlit", "streamlit run"):
         assert gone not in dockerfile, gone
@@ -124,7 +124,7 @@ def test_analyzer_is_not_indexed_and_sends_its_own_policy():
 
 def test_the_purge_job_runs_in_the_analyzer_container():
     service = (ROOT / "deploy" / "systemd" / "csv-analyser-purge.service").read_text(encoding="utf-8")
-    assert "docker exec csv-web python -m csv_analyzer.utils.shares purge" in service
+    assert "docker exec csv-web csv-analyzer purge-shares" in service
 
 
 def test_the_package_ships_every_file_it_needs():

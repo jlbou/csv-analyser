@@ -19,6 +19,6 @@
   <form class="inline-form" action="{{ base }}/sample" method="post">
     <button class="link-button" type="submit">{{ t("upload.sample") }}</button>
   </form>
-  <p class="small">{{ t("upload.privacy") }} <a href="/privacy">{{ t("app.privacy") }}</a></p>
+  {% if local %}<p class="small">{{ t("upload.privacy_local") }}</p>{% else %}<p class="small">{{ t("upload.privacy") }} <a href="/privacy">{{ t("app.privacy") }}</a></p>{% endif %}
 </section>
 {% endblock %}

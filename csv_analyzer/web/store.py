@@ -25,7 +25,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from csv_analyzer.utils.loader import CSVLoadError, load_csv
+from csv_analyzer.utils.loader import MAX_FILE_BYTES, CSVLoadError, load_csv
 from csv_analyzer.utils.types import ColumnType, apply_types, infer_column_types
 
 IDLE_TTL = 30 * 60  # seconds after the last click
@@ -74,8 +74,10 @@ class Progress:
 
 
 class AnalysisStore:
-    def __init__(self, root: str | Path, ttl: float = IDLE_TTL, clock=time.time):
+    def __init__(self, root: str | Path, ttl: float = IDLE_TTL, clock=time.time,
+                 max_file_bytes: int = MAX_FILE_BYTES):
         self.root = Path(root)
+        self.max_file_bytes = max_file_bytes  # once decompressed (utils.loader)
         self.ttl = ttl
         self.clock = clock
         self._lock = threading.Lock()
@@ -108,7 +110,7 @@ class AnalysisStore:
         try:
             self._set(folder, meta, status="reading")
             start = clock()
-            loaded = load_csv((folder / "upload.bin").read_bytes())
+            loaded = load_csv((folder / "upload.bin").read_bytes(), self.max_file_bytes)
             timings.append(("read_csv", clock() - start))
             raw = loaded.df
             raw.to_parquet(folder / "raw.parquet", index=False)

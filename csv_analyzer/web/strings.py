@@ -12,6 +12,8 @@ STRINGS = {
         "upload.choose": "Choose a file",
         "upload.submit": "Analyze",
         "upload.sample": "No file to hand? Open the sample data",
+        "upload.privacy_local": "Running on this computer: your file never leaves it. The analysis is "
+                                "deleted 30 minutes after your last click, or when you stop the analyzer.",
         "upload.privacy": "Your file is analyzed in memory and never written to disk. The analysis is "
                           "deleted 30 minutes after your last click.",
         "upload.reading": "Reading {name}…",

@@ -19,7 +19,7 @@
 {% block actions %}
 <a class="btn btn-light" href="{{ base }}/">{{ t("analysis.new_file") }}</a>
 {% if status != "error" %}
-<a class="btn btn-light" id="share-link" data-keep-query href="{{ base }}/a/{{ id }}/share{% if view and view.chosen %}?{{ view.query() }}{% endif %}">{{ t("actions.share") }}</a>
+{% if sharing %}<a class="btn btn-light" id="share-link" data-keep-query href="{{ base }}/a/{{ id }}/share{% if view and view.chosen %}?{{ view.query() }}{% endif %}">{{ t("actions.share") }}</a>{% endif %}
 <a class="btn btn-primary" id="download-report" data-keep-query data-preparing="{{ t('actions.preparing') }}" href="{{ base }}/a/{{ id }}/report{% if view and view.chosen %}?{{ view.query() }}{% endif %}">{{ t("actions.report") }}</a>
 {% endif %}
 {% endblock %}

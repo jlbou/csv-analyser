@@ -35,19 +35,23 @@ class LoadedCSV:
     separator: str
 
 
-def load_csv(source) -> LoadedCSV:
-    """Read a CSV from a path, raw bytes or a file-like object (e.g. an upload)."""
+def load_csv(source, max_bytes: int = MAX_FILE_BYTES) -> LoadedCSV:
+    """Read a CSV from a path, raw bytes or a file-like object (e.g. an upload).
+
+    max_bytes: the largest file accepted once decompressed (the server keeps it small; a
+    local run can afford more).
+    """
     raw = _read_bytes(source)
     if raw[:2] == GZIP_MAGIC:  # .csv.gz, as published by many open-data sites
         try:
             # Read at most one byte past the limit: a tiny file that expands to
             # gigabytes (a "gzip bomb") must not exhaust the server's memory.
             with gzip.GzipFile(fileobj=io.BytesIO(raw)) as f:
-                raw = f.read(MAX_FILE_BYTES + 1)
+                raw = f.read(max_bytes + 1)
         except (OSError, EOFError) as e:
             raise CSVLoadError("The compressed file is damaged.") from e
-    if len(raw) > MAX_FILE_BYTES:
-        raise CSVLoadError(f"The file is larger than {MAX_FILE_BYTES // (1024 * 1024)} MB.")
+    if len(raw) > max_bytes:
+        raise CSVLoadError(f"The file is larger than {max_bytes // (1024 * 1024)} MB.")
     if not raw.strip():
         raise CSVLoadError("The file is empty.")
 

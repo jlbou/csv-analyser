@@ -75,10 +75,15 @@ pip install .
 ## Usage
 
 ```bash
-ANALYSES_DIR=analyses uvicorn --factory csv_analyzer.web.app:make_app --port 8082
+csv-analyzer                       # opens the analyzer in your browser, running on this computer
+csv-analyzer report sales.csv      # writes sales_report.html, without opening anything
+csv-analyzer report sales.csv --focus total --palette teal -o out/report.html
+csv-analyzer --help
 ```
 
-The analyzer is then at `http://localhost:8082/app/`. To build the product site (the home page) as static files: `python -m csv_analyzer.website.build --out site`.
+Running on your own computer, files up to 500 MB are accepted (`--max-mb` to change it), nothing is sent anywhere, and the analyses are deleted when you stop it (Ctrl+C). Only the map's background tiles come from the internet.
+
+To run it as the public server does: `ANALYSES_DIR=analyses uvicorn --factory csv_analyzer.web.app:make_app --port 8082` (see [docs/deploy-vps.md](docs/deploy-vps.md)). To build the product site (the home page) as static files: `python -m csv_analyzer.website.build --out site`.
 
 ## Design decisions
 
