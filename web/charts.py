@@ -49,7 +49,9 @@ class View:
 
 def spec_json(chart) -> str:
     """A chart as JSON safe to put inside <script type="application/json">."""
-    spec = chart.to_dict()
+    # No schema validation here: it took a third of the time of a page on the server, and the
+    # specs come from our own functions, validated by the tests (tests/test_vl_charts.py).
+    spec = chart.to_dict(validate=False)
     spec.pop("usermeta", None)  # Streamlit-only sizing hint
     return json.dumps(spec).replace("</", "<\\/").replace("<!--", "<\\!--")
 
@@ -84,11 +86,13 @@ def resolve(df: pd.DataFrame, types: dict, view: View) -> dict:
 
 # ------------------------------------------------------------------ cards
 
-def focus_card(df, types, chosen, t) -> dict | None:
+def focus_card(df, types, chosen, t, facts=None) -> dict | None:
     focus = chosen["focus"]
     if not focus:
         return None
-    return {"title": t("charts.moves_with", name=focus), "spec": spec_json(vl_charts.target_correlation(df, focus))}
+    correlations = facts.spearman_with(focus) if facts else None
+    chart = vl_charts.target_correlation(df, focus, correlations=correlations)
+    return {"title": t("charts.moves_with", name=focus), "spec": spec_json(chart)}
 
 
 def column_card(df, types, chosen, t, stats_rows: dict) -> dict:
@@ -133,16 +137,19 @@ def compare_card(df, types, chosen, t) -> dict:
             "aggs": [(key, t(f"agg.{key}")) for key in AGGREGATIONS], "spec": spec_json(chart), "message": None}
 
 
-def correlation_card(df, types, chosen, t) -> dict | None:
+def correlation_card(df, types, chosen, t, facts=None) -> dict | None:
     numeric = [c for c in chosen["numeric"] if not chosen["coordinates"] or c not in chosen["coordinates"]]
     if len(numeric) < 2:
         return None
-    shown = heatmap_columns(df, numeric, chosen["focus"])
+    focus = chosen["focus"]
+    correlations = facts.spearman_with(focus) if facts and focus and len(numeric) > MAX_HEATMAP_COLUMNS else None
+    shown = heatmap_columns(df, numeric, focus, correlations)
     note = None
     if len(shown) < len(numeric):
         note = t("correlation.capped_focus" if chosen["focus"] else "correlation.capped",
                  shown=len(shown), total=len(numeric), name=chosen["focus"] or "")
-    return {"spec": spec_json(vl_charts.correlation(df[shown])), "note": note, "max": MAX_HEATMAP_COLUMNS}
+    matrix = facts.spearman_matrix() if facts else None
+    return {"spec": spec_json(vl_charts.correlation(df[shown], matrix)), "note": note, "max": MAX_HEATMAP_COLUMNS}
 
 
 def map_card(df, types, chosen, t) -> dict | None:

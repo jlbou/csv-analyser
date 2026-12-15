@@ -353,7 +353,7 @@ document.querySelectorAll("div.vl").forEach(function (el) {
 
 def _vl(chart) -> str:
     """A placeholder for one interactive chart; the spec is drawn by vega-embed at the end."""
-    spec = chart.to_dict()
+    spec = chart.to_dict(validate=False)  # our own specs, validated by the tests; validation was slow
     spec.pop("usermeta", None)  # app-only sizing hint
     return (f"<div class='vl' data-spec='{_e(json.dumps(spec))}'></div>")
 

@@ -34,12 +34,17 @@ def default_group(df: pd.DataFrame, types: dict, groups: list[str]) -> str:
     return groups[0]
 
 
-def heatmap_columns(df: pd.DataFrame, numeric: list[str], focus: str | None) -> list[str]:
-    """At most MAX_HEATMAP_COLUMNS: with a focus, the ones most related to it."""
+def heatmap_columns(df: pd.DataFrame, numeric: list[str], focus: str | None,
+                    correlations: pd.Series | None = None) -> list[str]:
+    """At most MAX_HEATMAP_COLUMNS: with a focus, the ones most related to it.
+
+    correlations: spearman_with(df[numeric], focus), when the caller already has it.
+    """
     if len(numeric) <= MAX_HEATMAP_COLUMNS:
         return numeric
     if focus:
-        ranked = spearman_with(df[numeric], focus).abs()
+        ranked = (correlations if correlations is not None else spearman_with(df[numeric], focus))
+        ranked = ranked.reindex([c for c in numeric if c != focus]).abs()
         others = ranked.sort_values(ascending=False).index[: MAX_HEATMAP_COLUMNS - 1]
         return [focus, *others]
     return numeric[:MAX_HEATMAP_COLUMNS]

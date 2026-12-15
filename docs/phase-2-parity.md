@@ -80,6 +80,11 @@ Ticked: works at `/beta/` (with tests).
 - [ ] Works at phone width; keyboard usable; no file names or contents in any log.
 - [ ] The Airbnb test file (about 8 MB, 15,000 rows) is not slower on the VPS than with Streamlit
       (about 13 s to the first full page).
+      Measured 15/12 before keeping results (`web/facts.py`): processing about 10 s in the
+      background, page 0.2 s, but every focus or palette change 2.7–3.1 s, types 3.2 s, report
+      6.4 s, csv-web 410 MiB. With the summary, quality checks and correlations kept per analysis
+      and Altair's schema check skipped, a change does about a quarter of the work (0.82 → 0.22 s
+      locally, so expect well under 1 s on the VPS). To measure again after deploying.
 
 ## Changes on purpose (from the design, not parity gaps)
 

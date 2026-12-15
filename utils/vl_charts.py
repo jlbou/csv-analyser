@@ -144,10 +144,16 @@ def numeric_over_time(df: pd.DataFrame, value: str, date: str, agg: str = "mean"
         title=alt.Title(f"{agg.capitalize()} of {value} per {_FREQ_NAMES[freq]}", subtitle=f"Grouped by {date}"))
 
 
-def correlation(df: pd.DataFrame) -> alt.Chart:
-    """Spearman correlation between numeric columns, as a heatmap."""
-    numeric = df.select_dtypes(include="number").iloc[:, :MAX_HEATMAP_COLUMNS].astype(float)
-    corr = numeric.corr(method="spearman")
+def correlation(df: pd.DataFrame, matrix: pd.DataFrame | None = None) -> alt.Chart:
+    """Spearman correlation between numeric columns, as a heatmap.
+
+    matrix: the Spearman matrix of these columns (or more), when the caller already has it.
+    """
+    numeric = df.select_dtypes(include="number").iloc[:, :MAX_HEATMAP_COLUMNS]
+    if matrix is not None and set(numeric.columns) <= set(matrix.columns):
+        corr = matrix.loc[numeric.columns, numeric.columns]
+    else:
+        corr = numeric.astype(float).corr(method="spearman")
     names = [str(c) for c in corr.columns]
     # Built from positions, not with melt/reset_index: a user column called "a" or "r"
     # must not collide with these helper names.
@@ -181,9 +187,13 @@ def correlation(df: pd.DataFrame) -> alt.Chart:
         subtitle="Spearman · from -1 (one rises as the other falls) through 0 (unrelated) to +1 (rise together)"))
 
 
-def target_correlation(df: pd.DataFrame, target: str, top_n: int = TOP_N) -> alt.Chart:
-    """Which numeric columns move together with the target, strongest first."""
-    corr = spearman_with(df.select_dtypes(include="number"), target)
+def target_correlation(df: pd.DataFrame, target: str, top_n: int = TOP_N,
+                       correlations: pd.Series | None = None) -> alt.Chart:
+    """Which numeric columns move together with the target, strongest first.
+
+    correlations: spearman_with(numeric columns, target), when the caller already has it.
+    """
+    corr = correlations if correlations is not None else spearman_with(df.select_dtypes(include="number"), target)
     corr = corr.reindex(corr.abs().sort_values(ascending=False).index)
     data = corr.head(top_n).rename_axis("column").reset_index(name="r")
     data["column"] = data["column"].astype(str)

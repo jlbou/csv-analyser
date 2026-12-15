@@ -12,6 +12,7 @@ from utils.quality import format_number, issue_sentences, quality_report
 from utils.types import ColumnType
 from utils.chart_helpers import DEFAULT_PALETTE, NEUTRAL, PALETTES, using_palette
 from web import charts
+from web.facts import facts_for
 from web.store import STEPS, Analysis, Progress, TypeChange
 
 STAT_ROWS = ["mean", "std", "min", "25%", "50%", "75%", "max"]
@@ -67,8 +68,8 @@ def palette_choices(view: charts.View) -> list[dict]:
 
 def _page_context(analysis: Analysis, t, changed: dict | None, view: charts.View) -> dict:
     df = analysis.df
-    summary = get_summary(df)
-    quality = quality_report(df, analysis.types)
+    facts = facts_for(analysis)
+    summary, quality = facts.summary, facts.quality
     duplicates = summary["Number of duplicated"]
 
     issues = [Issue(column, text) for column, text in issue_sentences(quality, duplicates)]
@@ -95,10 +96,10 @@ def _page_context(analysis: Analysis, t, changed: dict | None, view: charts.View
         "chosen": chosen,
         "palettes": palette_choices(view),
         "focus_options": chosen["focusable"],
-        "focus_card": charts.focus_card(df, analysis.types, chosen, t),
+        "focus_card": charts.focus_card(df, analysis.types, chosen, t, facts),
         "column_card": charts.column_card(df, analysis.types, chosen, t, stats_rows),
         "compare_card": charts.compare_card(df, analysis.types, chosen, t),
-        "correlation_card": charts.correlation_card(df, analysis.types, chosen, t),
+        "correlation_card": charts.correlation_card(df, analysis.types, chosen, t, facts),
         "map_card": charts.map_card(df, analysis.types, chosen, t),
         "type_options": type_options(t),
         "changed": changed,
@@ -176,7 +177,7 @@ def _section_context(analysis: Analysis, t, view: charts.View, section: str) -> 
     chosen = charts.resolve(df, analysis.types, view)
     context = {"status": "done", "analysis": analysis, "id": analysis.id, "view": view, "chosen": chosen}
     if section == "column":
-        stats = _stats_table(get_summary(df)["Statistics"])
+        stats = _stats_table(facts_for(analysis).summary["Statistics"])
         stats_rows = ({row["column"]: [(h, v) for h, v in zip(stats["headers"], row["values"])]
                        for row in stats["rows"]} if stats else {})
         context["column_card"] = charts.column_card(df, analysis.types, chosen, t, stats_rows)
