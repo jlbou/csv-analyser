@@ -1,0 +1,77 @@
+name: tests
+
+# Every push and pull request, on the three systems people install it on. Windows found
+# bugs Linux never showed (file locking, text encodings), so it isn't optional here.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: ${{ matrix.os }} · Python ${{ matrix.python }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python: ["3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      # The exact versions the server runs (requirements.txt), plus the test tools.
+      - run: python -m pip install -r requirements-dev.txt
+      - run: python -m pytest -q
+
+  package:
+    # What someone gets with `pipx install`: build the package, install it alone in a clean
+    # environment (newest versions allowed by pyproject.toml, not the server's pins) and use it.
+    name: package · ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python -m pip install build
+      - run: python -m build
+      - name: Install the wheel in a clean environment
+        run: |
+          python -m venv "$RUNNER_TEMP/clean"
+          # Windows puts the programs in Scripts/, the others in bin/
+          if [ -d "$RUNNER_TEMP/clean/Scripts" ]; then BIN="$RUNNER_TEMP/clean/Scripts"; else BIN="$RUNNER_TEMP/clean/bin"; fi
+          echo "BIN=$BIN" >> "$GITHUB_ENV"
+          "$BIN/python" -m pip install dist/*.whl
+      - name: Use the command
+        working-directory: ${{ runner.temp }}
+        run: |
+          "$BIN/csv-analyzer" --version
+          SAMPLE=$("$BIN/python" -c "from csv_analyzer.web.app import SAMPLE; print(SAMPLE)")
+          "$BIN/csv-analyzer" report "$SAMPLE" -o report.html
+          test -s report.html
+          grep -q "clients_purchases.csv" report.html
+      - uses: actions/upload-artifact@v4
+        if: matrix.os == 'ubuntu-latest'
+        with:
+          name: dist
+          path: dist/

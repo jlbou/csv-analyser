@@ -1,5 +1,7 @@
 # CSV Analyzer
 
+[![tests](https://github.com/jlbou/csv-analyser/actions/workflows/tests.yml/badge.svg)](https://github.com/jlbou/csv-analyser/actions/workflows/tests.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 Open a CSV file and get, in seconds and without writing code: what each column is, what is wrong with the data, and interactive charts of what matters. It runs on your own computer, so the data never leaves it. It also writes a single-file HTML report you can send to anyone.
 
 ![The analysis of the sample file: columns and their types, summary, data quality checks and what moves with the chosen column](docs/screenshots/overview.png)
@@ -79,6 +81,8 @@ cd csv-analyser
 pip install -e ".[test]"
 pytest
 ```
+
+Every push runs the tests on Linux, Windows and macOS with Python 3.12 and 3.13, and builds and installs the package in a clean environment ([.github/workflows/tests.yml](.github/workflows/tests.yml)).
 
 ```
 csv_analyzer/
