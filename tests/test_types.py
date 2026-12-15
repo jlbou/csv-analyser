@@ -136,10 +136,24 @@ def test_price_column_is_numeric():
     assert infer_column_type(s("$274.00", "$45.10", None, "$1,020.00")) is ColumnType.NUMERIC
 
 
-def test_repeated_id_is_categorical():
-    # host_id: one host has several flats, so ids repeat and group rows
-    host_ids = s(*[str(i % 10) for i in range(40)])
-    assert infer_column_type(host_ids, name="host_id") is ColumnType.CATEGORICAL
+def test_repeated_id_with_few_values_is_categorical():
+    # store_id: ten stores, each with many rows; a useful group
+    store_ids = s(*[str(i % 10) for i in range(40)])
+    assert infer_column_type(store_ids, name="store_id") is ColumnType.CATEGORICAL
+
+
+def test_repeated_id_with_many_values_is_an_identifier():
+    # host_id: thousands of hosts, some with several flats; it names hosts, it doesn't group
+    host_ids = s(*[str(1000 + i // 3) for i in range(600)])  # 200 hosts, 3 flats each
+    assert infer_column_type(host_ids, name="host_id") is ColumnType.IDENTIFIER
+
+
+def test_repeated_id_at_the_limit():
+    from utils.types import ID_MAX_GROUPS
+    at_limit = s(*[str(i % ID_MAX_GROUPS) for i in range(ID_MAX_GROUPS * 4)])
+    above = s(*[str(i % (ID_MAX_GROUPS + 1)) for i in range((ID_MAX_GROUPS + 1) * 4)])
+    assert infer_column_type(at_limit, name="host_id") is ColumnType.CATEGORICAL
+    assert infer_column_type(above, name="host_id") is ColumnType.IDENTIFIER
 
 
 def test_constant_number_is_not_numeric():

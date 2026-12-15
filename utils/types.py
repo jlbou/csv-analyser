@@ -29,6 +29,10 @@ NUMERIC_MIN_RATIO = 0.95
 DATETIME_MIN_RATIO = 0.90
 IDENTIFIER_MIN_UNIQUE_RATIO = 0.95
 IDENTIFIER_MIN_ROWS = 20         # with fewer rows everything looks unique
+# A repeated id (store_id, host_id) groups rows: with a few values that is a useful category,
+# with more than this it only names things (thousands of hosts), so it is an identifier.
+# Same limit as the report's category charts: above it, a "top 15" says nothing.
+ID_MAX_GROUPS = 50
 TEXT_MIN_MEAN_LENGTH = 40
 # Guessing the format (number? date? which style?) is the slow part, and a
 # random sample of this size gives the same answer as the whole column; the
@@ -89,8 +93,9 @@ def infer_column_type(raw: pd.Series, name: str = "") -> ColumnType:
 
     if _parse_ratio(to_number(probe)) >= PROBE_MIN_RATIO and _parse_ratio(to_number(sample)) >= NUMERIC_MIN_RATIO:
         if tokens & ID_NAME_TOKENS:
-            # A unique id names a row; a repeated one (host_id) groups rows.
-            return ColumnType.IDENTIFIER if looks_unique else ColumnType.CATEGORICAL
+            # A unique id names a row; a repeated one groups rows, usefully only when the
+            # groups are few (store_id, not the thousands of a host_id).
+            return ColumnType.IDENTIFIER if looks_unique or distinct > ID_MAX_GROUPS else ColumnType.CATEGORICAL
         if tokens & CODE_NAME_TOKENS or _has_leading_zeros(values):
             return ColumnType.CATEGORICAL
         if distinct == 1:
