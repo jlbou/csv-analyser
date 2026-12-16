@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacidad · CSV Analyzer</title>
+<style>
+body{font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#222;background:#fafafa;margin:0}
+main{max-width:760px;margin:0 auto;padding:32px 24px;background:#fff;line-height:1.6}
+h1{font-size:1.8rem;margin:0 0 4px}h2{font-size:1.15rem;margin-top:32px}.note{color:#666;font-size:.9rem}
+a{color:#1b64be}
+.lang{float:right;font-size:.9rem}
+</style></head>
+<body><main>
+<a class="lang" href="/privacy" hreflang="en" lang="en">English</a>
+<h1>Privacidad</h1>
+<p class="note">CSV Analyzer en csv.jlbou.dev · actualizada el 17 de diciembre de 2026</p>
+<p>CSV Analyzer es un proyecto personal y sin ánimo de lucro de Joel León
+(<a href="https://github.com/jlbou">github.com/jlbou</a>). Esta página explica qué guarda el sitio,
+durante cuánto tiempo y cómo borrarlo.</p>
+
+<h2>Los archivos que subes</h2>
+<p>Los archivos se analizan en la memoria del servidor y nunca se escriben en disco. El archivo tal
+como se envía se borra en cuanto se ha leído; el análisis (tus datos en una forma que los gráficos
+pueden usar) se guarda en memoria para no leer el archivo otra vez en cada clic, y se borra 30 minutos
+después de tu último clic, o cuando el servidor se reinicia. Nadie más puede abrirlo: su dirección es
+aleatoria y no aparece en ningún sitio. El informe HTML que descargas se genera para ti y no se guarda.</p>
+<p>Para que el servidor siga disponible para todos, el número de archivos que una conexión puede enviar
+en una hora está limitado; el servidor los cuenta en memoria por dirección IP y los olvida pasada una hora.</p>
+
+<h2>Enlaces para compartir (solo si creas uno)</h2>
+<p>Cuando eliges <b>Crear enlace</b>, el informe se guarda en el servidor y se publica en una
+dirección aleatoria de <code>s.jlbou.dev</code>. Cualquiera que tenga esa dirección puede abrirlo. El informe
+contiene resultados, no tu archivo, pero incluye los nombres de las columnas, los valores más frecuentes y,
+si tus datos tienen coordenadas, la ubicación de cada fila.</p>
+<p>Un informe compartido se borra automáticamente 30 días después de crearlo. Puedes borrarlo antes con el
+enlace de borrado que aparece al crearlo; ese enlace no se guarda en ningún sitio, así que solo lo tienes tú.
+Los informes compartidos están marcados para que los buscadores no los indexen.</p>
+
+<h2>Recuento de uso</h2>
+<p>Para saber si la aplicación se usa, se registra cada visita, subida, subida fallida, informe y enlace
+para compartir con la hora, un identificador aleatorio que pertenece a un análisis y el
+tamaño de los datos (filas, columnas, megabytes). Nunca los nombres ni el contenido de los archivos.</p>
+
+<h2>Registros del servidor</h2>
+<p>El servidor web registra cada petición (hora, dirección pedida, navegador) con la dirección IP del
+visitante acortada antes de escribirla (por ejemplo, 85.87.13.0), de modo que no identifica a nadie.
+Los registros se borran a los 30 días.</p>
+
+<h2>Cookies</h2>
+<p>Ninguna. Ni la página de inicio ni el analizador usan cookies.</p>
+
+<h2>Otros servicios</h2>
+<ul>
+<li>El servidor está alquilado a netcup (Alemania).</li>
+<li>Al abrir un informe con mapa, tu navegador carga el fondo del mapa desde Esri (arcgisonline.com),
+que ve tu dirección IP como cualquier web que visitas.</li>
+<li>Cloudflare solo proporciona el DNS del dominio; tu tráfico no pasa por él.</li>
+</ul>
+
+<h2>Preguntas o peticiones de borrado</h2>
+<p>Abre una incidencia en <a href="https://github.com/jlbou/csv-analyzer/issues">github.com/jlbou/csv-analyzer</a>
+(no pegues datos personales en ella) y te responderé allí.</p>
+</main></body></html>

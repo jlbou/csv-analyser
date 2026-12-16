@@ -19,6 +19,7 @@ class Page(HTMLParser):
 
     def __init__(self, html):
         super().__init__()
+        self.html = html
         self.tags, self.h1, self.json_ld = [], [], []
         self._in, self._text = None, []
         self.feed(html)
@@ -91,7 +92,7 @@ def test_no_resource_is_loaded_from_another_site(site, home):
     for tag, attr in (("link", "href"), ("script", "src"), ("img", "src")):
         for attrs in home.find(tag):
             url = attrs.get(attr)
-            if url and attrs.get("rel") != "canonical":
+            if url and attrs.get("rel") not in ("canonical", "alternate"):
                 assert url.startswith("/"), url
                 assert (site / url.split("?")[0].lstrip("/")).exists(), url
     css = (site / "static" / "style.css").read_text(encoding="utf-8")
@@ -112,9 +113,10 @@ def test_no_inline_scripts_or_styles(site):
 def test_sitemap_robots_and_llms_txt(site):
     urls = [loc.text for loc in ET.parse(site / "sitemap.xml").getroot().iter()
             if loc.tag.endswith("loc")]
-    assert urls == [f"{SITE}/", f"{SITE}/privacy"]
+    assert urls == [f"{SITE}/", f"{SITE}/es/", f"{SITE}/privacy", f"{SITE}/es/privacy"]
+    assert 'hreflang="es" href="https://csv.jlbou.dev/es/"' in (site / "sitemap.xml").read_text(encoding="utf-8")
     robots = (site / "robots.txt").read_text(encoding="utf-8")
-    assert f"Sitemap: {SITE}/sitemap.xml" in robots and "Disallow: /app/" in robots
+    assert f"Sitemap: {SITE}/sitemap.xml" in robots and "Disallow: /app/" in robots and "Disallow: /es/app/" in robots
     llms = (site / "llms.txt").read_text(encoding="utf-8")
     assert llms.startswith("# CSV Analyzer\n\n> ") and f"{SITE}/app/" in llms
 
@@ -159,3 +161,45 @@ def test_scripts_and_styles_change_address_when_they_change(home):
             url = attrs.get(attr, "")
             if url.endswith((".css", ".js")) or "?v=" in url:
                 assert re.search(r"\.(css|js)\?v=[0-9a-f]{10}$", url), url
+
+
+# ------------------------------------------------------------------- Spanish
+
+@pytest.fixture
+def spanish(site):
+    return Page((site / "es" / "index.html").read_text(encoding="utf-8"))
+
+
+def test_the_spanish_home_page(spanish):
+    html = spanish.html
+    assert '<html lang="es">' in html and "Sube un CSV." in html and "Suelta" not in html
+    assert spanish.find("form", id="drop")[0]["action"] == "/es/app/analyses"
+    assert spanish.find("form", id="drop")[0]["data-msg-empty"] == "El archivo está vacío."
+    assert spanish.find("link", rel="canonical")[0]["href"] == f"{SITE}/es/"
+    assert 'href="/es/privacy"' in html and 'href="/es/app/"' in html and 'href="/" hreflang="en"' in html
+
+
+def test_both_languages_point_at_each_other(site, home, spanish):
+    for page in (home, spanish):
+        alternates = {a["hreflang"]: a["href"] for a in page.find("link", rel="alternate")}
+        assert alternates == {"en": f"{SITE}/", "es": f"{SITE}/es/", "x-default": f"{SITE}/"}
+
+
+def test_every_language_has_every_word():
+    from csv_analyzer.website.content import LANGUAGES
+    english = LANGUAGES["en"]
+    for lang, words in LANGUAGES.items():
+        assert set(words) == set(english), lang
+        for key, value in english.items():
+            if isinstance(value, list):
+                assert len(words[key]) == len(value), (lang, key)
+
+
+def test_install_commands_are_shown_as_code(site):
+    html = (site / "es" / "index.html").read_text(encoding="utf-8")
+    assert "<code>pipx install csv-checkup</code>" in html and "`" not in html.split("<main")[1]
+
+
+def test_the_spanish_404_page(site):
+    page = Page((site / "es" / "404.html").read_text(encoding="utf-8"))
+    assert "Esta página no existe" in page.html and page.find("meta", name="robots")[0]["content"] == "noindex"

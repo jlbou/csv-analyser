@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Link expired · CSV Analyzer</title>
+<title>Link expired · Enlace caducado · CSV Analyzer</title>
 <!-- Served by Caddy at s.jlbou.dev for missing or expired links. That origin's policy allows
      inline styles and nothing loaded from elsewhere, so the analyzer's colours are repeated
      here and its font falls back to the system one. -->
@@ -19,15 +19,24 @@ p{margin:0 0 28px;font-size:17px;color:#3C4A42}
 .btn{display:inline-block;background:#0B6B52;color:#FFFFFF;font-weight:700;text-decoration:none;
   padding:12px 18px;border-radius:6px}
 .btn:hover{background:#084D3B}
+section+section{margin-top:56px;padding-top:40px;border-top:1px solid #C9D6CF}
 .btn:focus-visible,.brand:focus-visible{outline:3px solid #0B6B52;outline-offset:3px}
 </style></head>
 <body>
 <header><a class="brand" href="https://csv.jlbou.dev/">
 <svg width="24" height="24" viewBox="0 0 26 26" aria-hidden="true"><rect x="1" y="1" width="24" height="24" rx="4" fill="#fff" stroke="#14201A" stroke-width="2"/><path d="M1 9h24M9 1v24" stroke="#14201A" stroke-width="2"/><rect x="10" y="10" width="14" height="14" fill="#0B6B52"/></svg>
 CSV Analyzer</a></header>
+<!-- The address alone doesn't say which language the report was in, so the page says it in both. -->
 <main>
+<section>
 <h1>This link has expired or was deleted</h1>
 <p>Shared reports are kept for 30 days, and whoever created one can delete it sooner. To see the analysis again, ask for a new link, or open the file yourself.</p>
 <a class="btn" href="https://csv.jlbou.dev/app/">Analyze a CSV file</a>
+</section>
+<section lang="es">
+<h1>Este enlace ha caducado o se ha borrado</h1>
+<p>Los informes compartidos se guardan 30 días, y quien crea uno puede borrarlo antes. Para volver a ver el análisis, pide un enlace nuevo o abre tú el archivo.</p>
+<a class="btn" href="https://csv.jlbou.dev/es/app/">Analizar un archivo CSV</a>
+</section>
 </main>
 </body></html>

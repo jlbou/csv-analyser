@@ -266,7 +266,7 @@ TEXTS = {
         "app.source": "Código fuente",
         "upload.heading": "Analiza un archivo CSV",
         "upload.lead": "El separador, la codificación y los tipos de columna se detectan solos.",
-        "upload.drop": "Suelta aquí tu CSV",
+        "upload.drop": "Sube tu CSV",
         "upload.hint": ".csv, .tsv, .txt o .csv.gz, hasta {mb} MB",
         "upload.choose": "Elige un archivo",
         "upload.submit": "Analizar",

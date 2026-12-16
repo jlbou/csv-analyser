@@ -1,9 +1,9 @@
 {% extends "base.html" %}
-{% block title %}Page not found · {{ c.NAME }}{% endblock %}
+{% block title %}{{ c.NOT_FOUND_TITLE }} · {{ c.NAME }}{% endblock %}
 {% block main %}
 <section class="narrow section">
-  <h1 class="h1-small">This page doesn’t exist</h1>
-  <p class="lead">The address may be mistyped, or the page has moved.</p>
-  <p><a class="btn btn-primary" href="/">Go to the home page</a></p>
+  <h1 class="h1-small">{{ c.NOT_FOUND_HEADING }}</h1>
+  <p class="lead">{{ c.NOT_FOUND_TEXT }}</p>
+  <p><a class="btn btn-primary" href="{{ c.HOME }}">{{ c.NOT_FOUND_HOME }}</a></p>
 </section>
 {% endblock %}

@@ -68,6 +68,14 @@ csv.jlbou.dev {
 		rewrite * /privacy.html
 		file_server
 	}
+	handle /es/privacy {
+		root * /etc/caddy/static
+		rewrite * /privacy-es.html
+		file_server
+	}
+
+	# The Spanish site lives in /srv/site/es/ (index.html, 404.html).
+	redir /es /es/ 308
 
 	# Product site: static files built by `python -m website.build` (docs/deploy-vps.md).
 	handle {
@@ -84,6 +92,8 @@ csv.jlbou.dev {
 
 	handle_errors 404 {
 		root * /srv/site
+		@spanish path /es/*
+		rewrite @spanish /es/404.html
 		rewrite * /404.html
 		file_server
 	}

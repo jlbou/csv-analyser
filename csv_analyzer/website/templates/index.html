@@ -9,22 +9,22 @@
 <section class="hero">
   <div class="wrap hero-row">
     <div class="hero-text">
-      <h1>Drop a CSV.<br>See what’s in it.</h1>
-      <p class="lead">{{ c.NAME }} reads any CSV file, works out what each column holds, checks it for problems and draws the charts worth looking at. In seconds, in your browser.</p>
+      <h1>{{ c.HERO_LINES[0] }}<br>{{ c.HERO_LINES[1] }}</h1>
+      <p class="lead">{{ c.NAME }} {{ c.HERO_LEAD }}</p>
 
-      <form id="drop" class="drop" action="/app/analyses" method="post" enctype="multipart/form-data">
+      <form id="drop" class="drop" action="{{ c.APP }}analyses" method="post" enctype="multipart/form-data"{% for name, value in drop_messages.items() %} data-{{ name }}="{{ value }}"{% endfor %}>
         <svg class="drop-icon" width="44" height="44" viewBox="0 0 56 56" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 6h20l10 10v34H14z"/><path d="M34 6v10h10"/><path d="M29 42V26M22 33l7-7 7 7"/></svg>
         <div class="drop-text">
-          <p class="drop-title" id="drop-title">Drop your CSV here</p>
-          <p class="drop-hint" id="drop-hint">.csv, .tsv, .txt or .csv.gz, up to {{ c.MAX_UPLOAD_MB }} MB</p>
+          <p class="drop-title" id="drop-title">{{ c.DROP }}</p>
+          <p class="drop-hint" id="drop-hint">{{ c.DROP_HINT }}</p>
         </div>
-        <label class="btn btn-primary file-btn">Choose a file
+        <label class="btn btn-primary file-btn">{{ c.CHOOSE }}
           <input id="file" type="file" name="file" accept=".csv,.tsv,.txt,.gz" required>
         </label>
-        <noscript><button class="btn btn-dark" type="submit">Analyze</button></noscript>
+        <noscript><button class="btn btn-dark" type="submit">{{ c.ANALYZE }}</button></noscript>
       </form>
       <p class="drop-error" id="drop-error" role="alert" hidden></p>
-      <p class="small">Free, no sign-up. Files are analyzed in memory and never stored. No file to hand? <a href="/app/">Try the sample data</a>.</p>
+      <p class="small">{{ c.FREE }} <a href="{{ c.APP }}">{{ c.TRY_SAMPLE }}</a>.</p>
     </div>
 
     <div class="hero-art" aria-hidden="true">
@@ -37,16 +37,16 @@ CLI0004,23,Murcia,2023-04-15,43.99,5</pre>
       <div class="typed">
         <table>
           <thead><tr>
-            <th>client_id<span class="t">identifier</span></th>
-            <th>age<span class="t t-on">number</span></th>
-            <th>city<span class="t">category</span></th>
-            <th>purchase_date<span class="t t-on">date</span></th>
-            <th class="warn">rating<span class="t t-warn">30% missing</span></th>
+            <th>client_id<span class="t">{{ c.ART_TYPES[0] }}</span></th>
+            <th>age<span class="t t-on">{{ c.ART_TYPES[1] }}</span></th>
+            <th>city<span class="t">{{ c.ART_TYPES[2] }}</span></th>
+            <th>purchase_date<span class="t t-on">{{ c.ART_TYPES[3] }}</span></th>
+            <th class="warn">rating<span class="t t-warn">{{ c.ART_TYPES[4] }}</span></th>
           </tr></thead>
           <tbody>
-            <tr><td>CLI0001</td><td class="n">32</td><td>Valencia</td><td>8 Sep 2023</td><td class="warn">empty</td></tr>
-            <tr><td>CLI0002</td><td class="n">32</td><td>Las Palmas</td><td>12 Aug 2023</td><td class="warn-soft n">5</td></tr>
-            <tr><td>CLI0003</td><td class="n">69</td><td>Vigo</td><td>12 Oct 2023</td><td class="warn-soft n">3</td></tr>
+            <tr><td>CLI0001</td><td class="n">32</td><td>Valencia</td><td>{{ c.ART_DATES[0] }}</td><td class="warn">{{ c.ART_EMPTY }}</td></tr>
+            <tr><td>CLI0002</td><td class="n">32</td><td>Las Palmas</td><td>{{ c.ART_DATES[1] }}</td><td class="warn-soft n">5</td></tr>
+            <tr><td>CLI0003</td><td class="n">69</td><td>Vigo</td><td>{{ c.ART_DATES[2] }}</td><td class="warn-soft n">3</td></tr>
           </tbody>
         </table>
       </div>
@@ -55,11 +55,11 @@ CLI0004,23,Murcia,2023-04-15,43.99,5</pre>
 </section>
 
 <section id="how" class="wrap section">
-  <h2>It reads the file the way you would</h2>
-  <p class="lead">Separator, encoding and column types are worked out for you. If it gets a column wrong, change the type and everything updates.</p>
+  <h2>{{ c.HOW_TITLE }}</h2>
+  <p class="lead">{{ c.HOW_LEAD }}</p>
   <div class="table-box">
     <table class="types">
-      <thead><tr><th>Column type</th><th>Recognized from</th><th>Example</th></tr></thead>
+      <thead><tr>{% for head in c.TABLE_HEAD %}<th>{{ head }}</th>{% endfor %}</tr></thead>
       <tbody>
       {% for name, how, example in c.COLUMN_TYPES %}
         <tr><td class="type-name">{{ name }}</td><td>{{ how }}</td><td><code>{{ example }}</code></td></tr>
@@ -81,19 +81,19 @@ CLI0004,23,Murcia,2023-04-15,43.99,5</pre>
 <section class="wrap section">
   <div class="privacy-box">
     <div>
-      <h2>Your file stays yours</h2>
-      <p>The file is analyzed in memory and discarded when you leave. Nothing is stored unless you create a share link, and you can delete that link at any time.</p>
+      <h2>{{ c.PRIVACY_TITLE }}</h2>
+      <p>{{ c.PRIVACY_TEXT }}</p>
     </div>
-    <a href="/privacy">Read the privacy page</a>
+    <a href="{{ c.PRIVACY_URL }}">{{ c.PRIVACY_LINK }}</a>
   </div>
 </section>
 
 <section id="faq" class="narrow section">
-  <h2>Questions</h2>
+  <h2>{{ c.FAQ_TITLE }}</h2>
   {% for q, a in c.FAQ %}
   <details>
     <summary>{{ q }}<span class="sign" aria-hidden="true">+</span></summary>
-    <p>{{ a }}</p>
+    <p>{{ a|code }}</p>
   </details>
   {% endfor %}
 </section>

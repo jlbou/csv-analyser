@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="{{ c.LANG }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,15 +7,20 @@
 <meta name="description" content="{{ c.DESCRIPTION }}">
 {% if canonical %}
 <link rel="canonical" href="{{ canonical }}">
+{% for alt in alternates %}
+<link rel="alternate" hreflang="{{ alt.lang }}" href="{{ alt.url }}">
+{% endfor %}
+<link rel="alternate" hreflang="x-default" href="{{ site_url }}/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="{{ c.NAME }}">
+<meta property="og:locale" content="{{ c.LOCALE }}">
 <meta property="og:title" content="{{ c.TITLE }}">
 <meta property="og:description" content="{{ c.DESCRIPTION }}">
 <meta property="og:url" content="{{ canonical }}">
 <meta property="og:image" content="{{ site_url }}/static/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="{{ c.NAME }}: drop a CSV and see its column types, missing values and charts">
+<meta property="og:image:alt" content="{{ c.OG_ALT }}">
 <meta name="twitter:card" content="summary_large_image">
 {% else %}
 <meta name="robots" content="noindex">
@@ -27,18 +32,19 @@
 {% block head %}{% endblock %}
 </head>
 <body>
-<a class="skip" href="#main">Skip to content</a>
+<a class="skip" href="#main">{{ c.SKIP }}</a>
 <header class="topbar">
-  <nav class="wrap nav" aria-label="Main">
-    <a class="brand" href="/">
+  <nav class="wrap nav" aria-label="{{ c.NAV_LABEL }}">
+    <a class="brand" href="{{ c.HOME }}">
       <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><rect x="1" y="1" width="24" height="24" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M1 9h24M9 1v24" stroke="currentColor" stroke-width="2"/><rect x="10" y="10" width="14" height="14" fill="#0B6B52"/></svg>
       {{ c.NAME }}
     </a>
     <div class="nav-links">
-      <a href="/#how">How it works</a>
-      <a href="/#faq">Questions</a>
+      <a href="{{ c.HOME }}#how">{{ c.NAV_HOW }}</a>
+      <a href="{{ c.HOME }}#faq">{{ c.NAV_FAQ }}</a>
       <a href="{{ c.SOURCE_URL }}">GitHub</a>
-      <a class="btn btn-dark" href="/app/">Open the analyzer</a>
+      {% for other in others %}<a class="nav-lang" href="{{ other.path }}" hreflang="{{ other.lang }}" lang="{{ other.lang }}" title="{{ other.name }}">{{ other.lang|upper }}</a>{% endfor %}
+      <a class="btn btn-dark" href="{{ c.APP }}">{{ c.OPEN }}</a>
     </div>
   </nav>
 </header>
@@ -47,8 +53,8 @@
 </main>
 <footer class="footer">
   <div class="wrap footer-row">
-    <span>{{ c.NAME }}, an open-source project by {{ c.AUTHOR }}</span>
-    <span class="footer-links"><a href="/privacy">Privacy</a><a href="{{ c.SOURCE_URL }}">Source code</a></span>
+    <span>{{ c.FOOTER }}</span>
+    <span class="footer-links"><a href="{{ c.PRIVACY_URL }}">{{ c.PRIVACY }}</a><a href="{{ c.SOURCE_URL }}">{{ c.SOURCE }}</a></span>
   </div>
 </footer>
 </body>

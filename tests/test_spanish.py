@@ -118,3 +118,17 @@ def test_every_text_the_templates_use_exists_in_spanish():
             for m in re.finditer(r"""\bt\(["']([a-z_.%0-9]+)["']""", f.read_text(encoding="utf-8"))}
     keys = {k for k in keys if not k.endswith(".")}  # t("stats." ~ h): built from a name
     assert keys and keys <= set(TEXTS["es"]), keys - set(TEXTS["es"])
+
+
+def test_the_spanish_tool_links_the_spanish_site(client):
+    page = client.get("/es/app/").text
+    assert '<a class="brand" href="/es/"' in page and 'href="/es/privacy"' in page
+    english = client.get("/app/").text
+    assert '<a class="brand" href="/"' in english and 'href="/privacy"' in english
+
+
+def test_run_locally_the_logo_stays_in_the_tool(tmp_path):
+    app = create_app(AnalysisStore(tmp_path / "analyses"), local=True)
+    with TestClient(app, follow_redirects=False) as c:
+        assert '<a class="brand" href="/es/app/"' in c.get("/es/app/").text
+        assert '<a class="brand" href="/app/"' in c.get("/app/").text

@@ -136,7 +136,7 @@ details p { margin: 12px 0 0; color: #3D4C44; }
   .section h2 { font-size: 32px; }
   .hero-row { padding-top: 48px; padding-bottom: 56px; gap: 40px; }
   .typed { margin-left: 12px; }
-  .nav-links a:not(.btn) { display: none; }
+  .nav-links a:not(.btn):not(.nav-lang) { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }

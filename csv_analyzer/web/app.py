@@ -152,8 +152,13 @@ def create_app(store: AnalysisStore, base: str = BASE, max_reads: int = MAX_CONC
 
         def page(request, template, code=200, **context):
             context.update(t=t, base=base, lang=lang, languages=other_languages(request),
-                           vega_locale=vega_locale_json(lang))
+                           vega_locale=vega_locale_json(lang), home=home_url, privacy_url=privacy_url)
             return templates.TemplateResponse(request, template, context, status_code=code)
+
+        # The logo leads to the site in this language (/ or /es/); run locally there is no
+        # site, so it leads to the tool itself. The privacy page has one per language too.
+        home_url = f"{base}/" if local else f"{LANGUAGE_PREFIX[lang]}/"
+        privacy_url = f"{LANGUAGE_PREFIX[lang]}/privacy"
 
         def other_languages(request):
             """The same page in the other languages: same address and choices for a page that was

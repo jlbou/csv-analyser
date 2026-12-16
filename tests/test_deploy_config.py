@@ -49,8 +49,14 @@ def test_static_pages_exist_and_the_app_links_the_privacy_page():
     privacy = (static / "privacy.html").read_text(encoding="utf-8")
     for topic in ("30 days", "never written to disk", "s.jlbou.dev", "Esri"):
         assert topic in privacy, topic
-    # every page of the analyzer links it
-    assert 'href="/privacy"' in (ROOT / "csv_analyzer" / "web" / "templates" / "base_app.html").read_text(encoding="utf-8")
+    spanish = (static / "privacy-es.html").read_text(encoding="utf-8")
+    for topic in ("30 días", "nunca se escriben en disco", "s.jlbou.dev", "Esri", '<html lang="es">'):
+        assert topic in spanish, topic
+    assert 'href="/es/privacy"' in privacy and 'href="/privacy"' in spanish
+    expired = (static / "expired.html").read_text(encoding="utf-8")
+    assert "caducado" in expired and "https://csv.jlbou.dev/es/app/" in expired
+    # every page of the analyzer links it, in its own language
+    assert 'href="{{ privacy_url }}"' in (ROOT / "csv_analyzer" / "web" / "templates" / "base_app.html").read_text(encoding="utf-8")
 
 def _site_block():
     caddyfile = (ROOT / "deploy" / "caddy" / "Caddyfile").read_text(encoding="utf-8")
@@ -60,7 +66,8 @@ def _site_block():
 def test_home_page_and_analyzer_are_routed():
     site = _site_block()
     for needed in ("@analyzer path /app/* /es/app/*", "handle @analyzer", "reverse_proxy 127.0.0.1:8082",
-                   "root * /srv/site", "/404.html", "redir /es/app /es/app/ 308"):
+                   "root * /srv/site", "/404.html", "redir /es/app /es/app/ 308",
+                   "redir /es /es/ 308", "handle /es/privacy", "/privacy-es.html", "rewrite @spanish /es/404.html"):
         assert needed in site, needed
     for gone in ("127.0.0.1:8080", "127.0.0.1:8081", "@delete_page"):
         assert gone not in site, gone
@@ -101,7 +108,9 @@ def test_delete_links_point_to_the_analyzer():
 
 def test_privacy_page_matches_the_analyzer():
     privacy = (ROOT / "deploy" / "caddy" / "static" / "privacy.html").read_text(encoding="utf-8")
-    assert "30 minutes" in privacy
+    assert "30 minutes" in privacy and "<b>Create link</b>" in privacy
+    spanish = (ROOT / "deploy" / "caddy" / "static" / "privacy-es.html").read_text(encoding="utf-8")
+    assert "30 minutos" in spanish and "<b>Crear enlace</b>" in spanish
     for gone in ("Community Cloud", "Streamlit", "5 minutes", "upload service"):
         assert gone not in privacy, gone
 
