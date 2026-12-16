@@ -59,7 +59,8 @@ def _site_block():
 
 def test_home_page_and_analyzer_are_routed():
     site = _site_block()
-    for needed in ("handle /app/*", "reverse_proxy 127.0.0.1:8082", "root * /srv/site", "/404.html"):
+    for needed in ("@analyzer path /app/* /es/app/*", "handle @analyzer", "reverse_proxy 127.0.0.1:8082",
+                   "root * /srv/site", "/404.html", "redir /es/app /es/app/ 308"):
         assert needed in site, needed
     for gone in ("127.0.0.1:8080", "127.0.0.1:8081", "@delete_page"):
         assert gone not in site, gone
@@ -116,7 +117,7 @@ def test_update_script_runs_only_the_analyzer_with_memory_only_storage():
 
 def test_analyzer_is_not_indexed_and_sends_its_own_policy():
     site = _site_block()
-    start = site.index("handle /app/* {")
+    start = site.index("handle @analyzer {")
     block = site[start:site.index("reverse_proxy 127.0.0.1:8082", start)]
     assert 'X-Robots-Tag "noindex, nofollow"' in block
     assert "Content-Security-Policy" not in block  # the app sends its own; two would both apply

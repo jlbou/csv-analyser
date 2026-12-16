@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="{{ lang }}" data-chart-failed="{{ t('report.chart_failed') }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -9,10 +9,11 @@
 <link rel="preload" href="/static/fonts/schibsted-grotesk-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="{{ asset('style.css') }}">
 <link rel="stylesheet" href="{{ asset('app.css') }}">
+{% if vega_locale %}<script type="application/json" id="vega-locale">{{ vega_locale|safe }}</script>{% endif %}
 {% block head %}{% endblock %}
 </head>
 <body class="app">
-<a class="skip" href="#main">Skip to content</a>
+<a class="skip" href="#main">{{ t("app.skip") }}</a>
 <header class="appbar">
   <div class="appbar-row">
     <div class="appbar-left">
@@ -22,12 +23,17 @@
       </a>
       {% block crumbs %}{% endblock %}
     </div>
-    <div class="appbar-actions">{% block actions %}{% endblock %}</div>
+    <div class="appbar-actions">{% block actions %}{% endblock %}
+      <nav class="lang-switch" aria-label="{{ t('lang.switch') }}">
+        <span class="lang-current" aria-current="true">{{ lang|upper }}</span>
+        {% for other in languages %}<a href="{{ other.url }}" hreflang="{{ other.lang }}" lang="{{ other.lang }}" title="{{ other.name }}">{{ other.lang|upper }}</a>{% endfor %}
+      </nav>
+    </div>
   </div>
 </header>
 <main id="main">
 {% block main %}{% endblock %}
 </main>
-<footer class="appfoot">{% if not local %}<a href="/privacy">{{ t("app.privacy") }}</a> {% endif %}<a href="https://github.com/jlbou/csv-analyzer">Source code</a></footer>
+<footer class="appfoot">{% if not local %}<a href="/privacy">{{ t("app.privacy") }}</a> {% endif %}<a href="https://github.com/jlbou/csv-analyzer">{{ t("app.source") }}</a></footer>
 </body>
 </html>

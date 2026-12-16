@@ -21,7 +21,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from csv_analyzer.i18n import date, integer, language, text
+from csv_analyzer.i18n import _localize, date, integer, language, text, vega_locale
 from csv_analyzer.utils import chart_helpers as charts
 from csv_analyzer.utils import vl_charts
 from csv_analyzer.utils.analysis import get_summary
@@ -140,7 +140,7 @@ def _types_section(df, types):
     # No example values on purpose: they could be personal data (emails, names).
     rows = pd.DataFrame({
         text("report.col.column"): list(df.columns),
-        text("report.col.type"): [types[c].value for c in df.columns],
+        text("report.col.type"): [text(f"type.{types[c].value}") for c in df.columns],
         text("report.col.missing"): [round(df[c].isna().mean() * 100, 1) for c in df.columns],
         text("report.col.distinct"): [int(df[c].nunique()) for c in df.columns],
     })
@@ -345,14 +345,18 @@ def _chart_scripts() -> str:
     libraries = "".join(f"<script>{(_VEGA / name).read_text()}</script>"
                         for name in ("vega.min.js", "vega-lite.min.js", "vega-embed.min.js"))
     failed = _json_for_script(text("report.chart_failed"))
+    options = {"actions": False, "renderer": "svg"}
+    locale = vega_locale()  # numbers and dates on axes and tooltips in the report's language
+    if locale:
+        options.update(formatLocale=locale["format"], timeFormatLocale=locale["time"])
     draw = """<script>
 document.querySelectorAll("div.vl").forEach(function (el) {
   var spec = JSON.parse(el.getAttribute("data-spec"));
-  vegaEmbed(el, spec, {actions: false, renderer: "svg"}).catch(function (err) {
+  vegaEmbed(el, spec, %s).catch(function (err) {
     el.textContent = %s + err.message;
   });
 });
-</script>""" % failed
+</script>""" % (_json_for_script(options), failed)
     return libraries + draw
 
 
@@ -365,7 +369,9 @@ def _vl(chart) -> str:
 
 def _table(df: pd.DataFrame, index: bool = False) -> str:
     # to_html escapes cell contents and headers by default; keep it explicit.
-    return df.to_html(index=index, escape=True, border=0, classes="table", na_rep="")
+    # English keeps pandas' own number format; other languages get their separators (1.234,56).
+    float_format = None if language() == "en" else (lambda v: _localize(f"{v:,.2f}"))
+    return df.to_html(index=index, escape=True, border=0, classes="table", na_rep="", float_format=float_format)
 
 
 def _fold(content: str, rows: int) -> str:

@@ -181,3 +181,10 @@ details.card-more > summary { padding: 4px 0 10px; }
 .appfoot { max-width: 1200px; margin: 0 auto; padding: 24px 20px 32px; display: flex; gap: 20px; font-size: .875rem; }
 .appfoot a { color: inherit; opacity: .75; }
 .appfoot a:hover, .appfoot a:focus-visible { opacity: 1; }
+
+/* EN | ES at the right of the bar: the current language as text, the other as a link. */
+.lang-switch { display: inline-flex; align-items: center; gap: 2px; font-size: 14px; font-weight: 600; }
+.lang-switch > * { padding: 8px 8px; min-height: 36px; display: inline-flex; align-items: center; border-radius: 6px; }
+.lang-current { color: #14201A; }
+.lang-switch a { color: #55645C; text-decoration: none; }
+.lang-switch a:hover, .lang-switch a:focus-visible { color: #0B6B52; background: #F1F4F1; }

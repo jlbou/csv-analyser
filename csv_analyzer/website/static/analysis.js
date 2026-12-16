@@ -70,6 +70,15 @@
     defaultStyle: false,                       // no <style> injected: the page's CSP allows none
     tooltip: { disableDefaultStyle: true }      // the tooltip's look is in app.css instead
   };
+  // Numbers and dates Vega draws itself (axes, tooltips) in the page's language (i18n.vega_locale).
+  var localeData = document.getElementById("vega-locale");
+  if (localeData) {
+    var locale = JSON.parse(localeData.textContent);
+    EMBED.formatLocale = locale.format;
+    EMBED.timeFormatLocale = locale.time;
+  }
+  var LANG = document.documentElement.lang || "en";
+  var CHART_FAILED = document.documentElement.getAttribute("data-chart-failed") || "This chart could not be drawn: ";
 
   function drawCharts(scope) {
     if (!window.vegaEmbed) return;
@@ -77,7 +86,7 @@
       var data = document.getElementById(el.getAttribute("data-spec-id"));
       if (!data) return;
       vegaEmbed(el, JSON.parse(data.textContent), EMBED).catch(function (err) {
-        el.textContent = "This chart could not be drawn: " + err.message;
+        el.textContent = CHART_FAILED + err.message;
       });
     });
   }
@@ -102,7 +111,7 @@
                                              fillColor: cfg.palette[p[2]], fillOpacity: 0.85 });
       if (cfg.label && p[3] !== null) {
         var tip = document.createElement("span");    // text, never HTML: names come from the file
-        tip.textContent = cfg.label + ": " + p[3].toLocaleString();
+        tip.textContent = cfg.label + ": " + p[3].toLocaleString(LANG);
         m.bindTooltip(tip);
       }
       m.addTo(map);

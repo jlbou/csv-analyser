@@ -29,7 +29,9 @@ csv.jlbou.dev {
 	# also keeps crawlers out of /app/). Its Content-Security-Policy comes from the app
 	# itself (web/app.py), tested there. Delete links (/app/?delete=…) are its own page.
 	redir /app /app/ 308
-	handle /app/* {
+	redir /es/app /es/app/ 308
+	@analyzer path /app/* /es/app/*
+	handle @analyzer {
 		header {
 			X-Robots-Tag "noindex, nofollow"
 			X-Content-Type-Options "nosniff"

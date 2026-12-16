@@ -84,7 +84,7 @@
     <p class="notice">{{ message }}</p>
     {% endfor %}
 
-    <section class="metrics" aria-label="Summary">
+    <section class="metrics" aria-label="{{ t('metrics.summary') }}">
       {% for label, value in metrics %}
       <div class="metric"><span class="metric-value">{{ value }}</span><span class="metric-label">{{ label }}</span></div>
       {% endfor %}

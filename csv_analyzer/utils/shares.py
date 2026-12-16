@@ -23,6 +23,8 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from csv_analyzer.i18n import decimal, text  # ShareError messages are shown to the visitor
+
 ENV_VAR = "SHARES_DIR"
 SHARE_BASE_URL = os.environ.get("SHARE_BASE_URL", "https://s.jlbou.dev")  # where Caddy serves public/
 APP_URL = os.environ.get("APP_URL", "https://csv.jlbou.dev/app")
@@ -78,13 +80,13 @@ class ShareStore:
     def create(self, html: str, client: str) -> Share:
         data = html.encode("utf-8")
         if len(data) > MAX_REPORT_BYTES:
-            raise ShareError(f"This report is too large to share ({len(data) / 1_048_576:.1f} MB; "
-                             f"the limit is {MAX_REPORT_BYTES // 1_048_576} MB). You can still download it.")
+            raise ShareError(text("share_error.too_large", size=decimal(len(data) / 1_048_576, 1),
+                                  limit=MAX_REPORT_BYTES // 1_048_576))
         if not self.limiter.allow(client):
-            raise ShareError(f"You have created {MAX_PER_HOUR} links in the last hour. Please try again later.")
+            raise ShareError(text("share_error.too_many", count=MAX_PER_HOUR))
         with self._lock:
             if self.used_bytes() + len(data) > MAX_TOTAL_BYTES:
-                raise ShareError("Sharing is temporarily unavailable: the storage for links is full.")
+                raise ShareError(text("share_error.full"))
             self.public.mkdir(parents=True, exist_ok=True)
             self.meta.mkdir(parents=True, exist_ok=True)
             share_id = secrets.token_urlsafe(16)
@@ -102,7 +104,7 @@ class ShareStore:
                 _write_atomic(self.public / f"{share_id}.html", data)
             except OSError as e:
                 self._remove(share_id)
-                raise ShareError("The link could not be saved. Please try again later.") from e
+                raise ShareError(text("share_error.not_saved")) from e
         return Share(share_id, delete_key, created + TTL)
 
     # ------------------------------------------------------------------ delete

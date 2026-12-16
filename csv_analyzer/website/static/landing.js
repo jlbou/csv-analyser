@@ -10,15 +10,17 @@
   var MAX_SENT = 30 * MB;      // what the server accepts (compressed or not)
   var MAX_ORIGINAL = 50 * MB;  // what the analyzer reads once decompressed
   var ALLOWED = /\.(csv|tsv|txt|gz)$/i;
-  var MESSAGES = {
-    size: "That file is too large: up to 30 MB can be sent (50 MB once decompressed). Compress it with gzip (.csv.gz) and try again.",
-    type: "Only .csv, .tsv, .txt and .csv.gz files can be analyzed.",
-    empty: "That file is empty.",
-    missing: "No file arrived. Choose a file and try again.",
-    network: "The file couldn't be sent. Check your connection and try again."
-  };
-
   var form = document.getElementById("drop");
+  // The page's language comes with the form (data-msg-*); English if a page has none.
+  var data = (form && form.dataset) || {};
+  var MESSAGES = {
+    size: data.msgSize || "That file is too large: up to 30 MB can be sent (50 MB once decompressed). Compress it with gzip (.csv.gz) and try again.",
+    type: data.msgType || "Only .csv, .tsv, .txt and .csv.gz files can be analyzed.",
+    empty: data.msgEmpty || "That file is empty.",
+    missing: data.msgMissing || "No file arrived. Choose a file and try again.",
+    network: data.msgNetwork || "The file couldn't be sent. Check your connection and try again."
+  };
+  var OPENING = data.opening || "Opening {name}…";
   var input = document.getElementById("file");
   var title = document.getElementById("drop-title");
   var error = document.getElementById("drop-error");
@@ -47,7 +49,7 @@
 
     error.hidden = true;
     form.classList.add("busy");
-    title.textContent = "Opening " + file.name + "…";
+    title.textContent = OPENING.replace("{name}", file.name);
 
     compress(file).then(function (body) {
       if (body.size > MAX_SENT) throw { code: "size" };
