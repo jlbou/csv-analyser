@@ -509,6 +509,17 @@ def test_sharing_needs_consent_then_gives_both_links(full_client):
     assert '"event": "share_created"' in events and '"event": "share_deleted"' in events
 
 
+def test_both_links_have_the_same_box_and_a_copy_button(full_client):
+    location, _ = open_bcn(full_client)
+    done = full_client.post(location + "/share", data={"agree": "yes"}).text
+    assert done.count('class="link-row"') == 2
+    assert 'class="link-value" id="share-url"' in done and 'class="link-value" id="delete-url"' in done
+    assert 'data-copy="share-url"' in done and 'data-copy="delete-url"' in done
+    assert "/static/copy.js?v=" in done          # versioned, from this site: allowed by the policy
+    assert 'data-copied="Copied"' in done
+    assert full_client.get("/static/copy.js").status_code == 200
+
+
 def test_without_a_shares_folder_sharing_says_so(client):
     location = done_analysis(client)
     assert "Share links are not available" in client.get(location + "/share").text

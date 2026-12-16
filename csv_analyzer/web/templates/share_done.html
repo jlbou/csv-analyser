@@ -1,13 +1,19 @@
 {% extends "base_app.html" %}
 {% block title %}{{ t("share.done") }}: {{ name }}{% endblock %}
+{% block head %}<script src="{{ asset('copy.js') }}" defer></script>{% endblock %}
 {% block crumbs %}<span class="crumb-sep" aria-hidden="true">/</span><span class="crumb-file">{{ name }}</span>{% endblock %}
 {% block main %}
 <section class="narrow section-tight">
   <h1 class="h1-small">{{ t("share.done") }}</h1>
-  <h2 class="link-label">{{ t("share.link", date=date) }}</h2>
-  <p class="link-box"><a href="{{ share_url }}">{{ share_url }}</a></p>
-  <h2 class="link-label">{{ t("share.delete_link") }}</h2>
-  <p class="link-box"><code>{{ delete_url }}</code></p>
+  {% for key, label, url in [("share", t("share.link", date=date), share_url), ("delete", t("share.delete_link"), delete_url)] %}
+  <h2 class="link-label" id="{{ key }}-label">{{ label }}</h2>
+  <div class="link-row">
+    <a class="link-value" id="{{ key }}-url" href="{{ url }}" aria-labelledby="{{ key }}-label">{{ url }}</a>
+    <button type="button" class="btn btn-light copy-button" data-copy="{{ key }}-url" hidden>{{ t("share.copy") }}</button>
+  </div>
+  {% endfor %}
+  <p class="copy-status" role="status" aria-live="polite"></p>
   <p><a href="{{ base }}/a/{{ id }}{% if query %}?{{ query }}{% endif %}">{{ t("share.back") }}</a></p>
 </section>
+<template id="copy-texts" data-copied="{{ t('share.copied') }}" data-failed="{{ t('share.copy_failed') }}"></template>
 {% endblock %}
