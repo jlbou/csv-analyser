@@ -38,7 +38,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: pypi
-      url: https://pypi.org/project/csv-analyzer/
+      url: https://pypi.org/project/csv-checkup/
     permissions:
       id-token: write  # only this job may ask GitHub for the token PyPI checks
     steps:

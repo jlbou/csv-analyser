@@ -1,8 +1,10 @@
-"""The `csv-analyzer` command.
+"""The `csv-checkup` command (also installed as `csv-analyzer`, the product's name).
 
-    csv-analyzer                        open the analyzer in your browser (runs on this computer)
-    csv-analyzer report data.csv        write data_report.html without opening anything
-    csv-analyzer usage | purge-shares   maintenance of the public server (see docs/deploy-vps.md)
+    csv-checkup                         open the analyzer in your browser (runs on this computer)
+    csv-checkup report data.csv         write data_report.html without opening anything
+    csv-checkup usage | purge-shares    maintenance of the public server (see docs/deploy-vps.md)
+
+The package is "csv-checkup" on PyPI because "csv-analyzer" was already taken there.
 
 Nothing here sends data anywhere: the analyzer listens only on this computer (127.0.0.1)
 unless --host says otherwise, and keeps analyses in a temporary folder deleted when it stops.
@@ -27,7 +29,7 @@ LOCAL_MAX_MB = 500  # largest file, sent or decompressed, when running on your o
 
 def _version() -> str:
     try:
-        return version("csv-analyzer")
+        return version("csv-checkup")
     except PackageNotFoundError:  # running from a checkout that isn't installed
         return "dev"
 
@@ -155,7 +157,7 @@ def purge_shares(args) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="csv-analyzer",
+        prog=Path(sys.argv[0]).stem if Path(sys.argv[0]).stem in ("csv-checkup", "csv-analyzer") else "csv-checkup",
         description="Analyze CSV files on your own computer: summary, data quality checks and "
                     "interactive charts. With no command, opens the analyzer in your browser.")
     parser.add_argument("--version", action="version", version=f"%(prog)s {_version()}")

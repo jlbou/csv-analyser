@@ -65,9 +65,10 @@ jobs:
       - name: Use the command
         working-directory: ${{ runner.temp }}
         run: |
+          "$BIN/csv-checkup" --version
           "$BIN/csv-analyzer" --version
           SAMPLE=$("$BIN/python" -c "from csv_analyzer.web.app import SAMPLE; print(SAMPLE)")
-          "$BIN/csv-analyzer" report "$SAMPLE" -o report.html
+          "$BIN/csv-checkup" report "$SAMPLE" -o report.html
           test -s report.html
           grep -q "clients_purchases.csv" report.html
       - uses: actions/upload-artifact@v7

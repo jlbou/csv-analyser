@@ -1,6 +1,6 @@
 # CSV Analyzer
 
-[![tests](https://github.com/jlbou/csv-analyzer/actions/workflows/tests.yml/badge.svg)](https://github.com/jlbou/csv-analyzer/actions/workflows/tests.yml) [![PyPI](https://img.shields.io/pypi/v/csv-analyzer.svg)](https://pypi.org/project/csv-analyzer/) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![tests](https://github.com/jlbou/csv-analyzer/actions/workflows/tests.yml/badge.svg)](https://github.com/jlbou/csv-analyzer/actions/workflows/tests.yml) [![PyPI](https://img.shields.io/pypi/v/csv-checkup.svg)](https://pypi.org/project/csv-checkup/) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 Open a CSV file and get, in seconds and without writing code: what each column is, what is wrong with the data, and interactive charts of what matters. It runs on your own computer, so the data never leaves it. It also writes a single-file HTML report you can send to anyone.
 
@@ -22,16 +22,16 @@ There are good open-source profiling libraries for people who write Python in no
 Python 3.12 or newer. With [pipx](https://pipx.pypa.io), which keeps it apart from your other Python packages:
 
 ```bash
-pipx install csv-analyzer
+pipx install csv-checkup
 ```
 
-Or with pip, in a virtual environment: `pip install csv-analyzer`. The latest unreleased changes: `pipx install git+https://github.com/jlbou/csv-analyzer.git`.
+Or with pip, in a virtual environment: `pip install csv-checkup`. (The package is `csv-checkup` because `csv-analyzer` was already taken on PyPI; it installs the command under both names.) The latest unreleased changes: `pipx install git+https://github.com/jlbou/csv-analyzer.git`.
 
 ## Use
 
 ```bash
-csv-analyzer                       # opens the analyzer in your browser
-csv-analyzer report sales.csv      # writes sales_report.html here, without opening anything
+csv-checkup                        # opens the analyzer in your browser
+csv-checkup report sales.csv       # writes sales_report.html here, without opening anything
 ```
 
 The analyzer listens only on your computer (`127.0.0.1`, port 8765 or the next free one). It accepts files up to 500 MB (`--max-mb` to change it) and deletes its analyses when you stop it with Ctrl+C. Only the map's background tiles come from the internet.
@@ -39,10 +39,10 @@ The analyzer listens only on your computer (`127.0.0.1`, port 8765 or the next f
 `report` chooses the same charts as the analyzer. Steer it with options:
 
 ```bash
-csv-analyzer report sales.csv --focus total --group region --agg sum --palette teal -o reports/sales.html
+csv-checkup report sales.csv --focus total --group region --agg sum --palette teal -o reports/sales.html
 ```
 
-It prints the report's path on its own line (handy in scripts) and any values that could not be read on stderr. `csv-analyzer --help` and `csv-analyzer report --help` list everything.
+It prints the report's path on its own line (handy in scripts) and any values that could not be read on stderr. `csv-checkup --help` and `csv-checkup report --help` list everything.
 
 ## What you get
 
@@ -86,7 +86,7 @@ Every push runs the tests on Linux, Windows and macOS with Python 3.12 and 3.13,
 
 ```
 csv_analyzer/
-├── cli.py          # the csv-analyzer command
+├── cli.py          # the csv-checkup command
 ├── utils/          # loading, type detection, quality checks, statistics, charts (Vega-Lite via Altair), the report
 ├── web/            # the analyzer: FastAPI routes, background processing, pages (Jinja2), interface texts
 ├── website/        # the product site at csv.jlbou.dev, built as static files

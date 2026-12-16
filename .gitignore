@@ -18,5 +18,5 @@ venv/
 Thumbs.db
 *.patch
 
-# Reports written by `csv-analyzer report` while trying it out
+# Reports written by `csv-checkup report` while trying it out
 *_report.html
