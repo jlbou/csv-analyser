@@ -175,7 +175,7 @@ details.card-more > summary { padding: 4px 0 10px; }
               font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 14px; }
 .copy-button { flex: none; padding: 8px 16px; }
 .copy-button.copied { background: #E3F1EA; border-color: #0B6B52; color: #084D3B; }
-.copy-status { min-height: 1.5em; margin: 8px 0 0; font-size: 14px; color: #55645C; }
+.copy-error { margin: 8px 0 0; font-size: 14px; color: #8A3B12; }
 
 /* Footer of the tool's pages: the privacy page is one click away everywhere. */
 .appfoot { max-width: 1200px; margin: 0 auto; padding: 24px 20px 32px; display: flex; gap: 20px; font-size: .875rem; }
