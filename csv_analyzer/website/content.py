@@ -9,7 +9,7 @@ DESCRIPTION = ("Free online CSV analyzer: upload a CSV file and get column types
 TITLE = "CSV Analyzer: free online CSV analysis"
 AUTHOR = "Joel León"
 AUTHOR_URL = "https://github.com/jlbou"
-SOURCE_URL = "https://github.com/jlbou/csv-analyser"
+SOURCE_URL = "https://github.com/jlbou/csv-analyzer"
 
 # The limit the analyzer enforces (MAX_UPLOAD_MB in web/app.py).
 MAX_UPLOAD_MB = 30

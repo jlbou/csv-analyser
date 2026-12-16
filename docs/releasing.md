@@ -20,6 +20,6 @@ publishing the next version.
 ## Setting it up (done once)
 
 - On pypi.org, under **Your projects → Publishing**, a trusted publisher for the project
-  `csv-analyzer`: owner `jlbou`, repository `csv-analyser`, workflow `publish.yml`, environment `pypi`.
+  `csv-analyzer`: owner `jlbou`, repository `csv-analyzer`, workflow `publish.yml`, environment `pypi`.
 - On GitHub, **Settings → Environments → pypi**, with the owner as required reviewer: the upload
   waits until it is approved.

@@ -1,6 +1,6 @@
 # CSV Analyzer
 
-[![tests](https://github.com/jlbou/csv-analyser/actions/workflows/tests.yml/badge.svg)](https://github.com/jlbou/csv-analyser/actions/workflows/tests.yml) [![PyPI](https://img.shields.io/pypi/v/csv-analyzer.svg)](https://pypi.org/project/csv-analyzer/) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![tests](https://github.com/jlbou/csv-analyzer/actions/workflows/tests.yml/badge.svg)](https://github.com/jlbou/csv-analyzer/actions/workflows/tests.yml) [![PyPI](https://img.shields.io/pypi/v/csv-analyzer.svg)](https://pypi.org/project/csv-analyzer/) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 Open a CSV file and get, in seconds and without writing code: what each column is, what is wrong with the data, and interactive charts of what matters. It runs on your own computer, so the data never leaves it. It also writes a single-file HTML report you can send to anyone.
 
@@ -25,7 +25,7 @@ Python 3.12 or newer. With [pipx](https://pipx.pypa.io), which keeps it apart fr
 pipx install csv-analyzer
 ```
 
-Or with pip, in a virtual environment: `pip install csv-analyzer`. The latest unreleased changes: `pipx install git+https://github.com/jlbou/csv-analyser.git`.
+Or with pip, in a virtual environment: `pip install csv-analyzer`. The latest unreleased changes: `pipx install git+https://github.com/jlbou/csv-analyzer.git`.
 
 ## Use
 
@@ -76,8 +76,8 @@ Running on your computer, nothing is sent anywhere. There is no telemetry and no
 ## Development
 
 ```bash
-git clone https://github.com/jlbou/csv-analyser.git
-cd csv-analyser
+git clone https://github.com/jlbou/csv-analyzer.git
+cd csv-analyzer
 pip install -e ".[test]"
 pytest
 ```

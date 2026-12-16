@@ -44,9 +44,9 @@ test = ["pytest>=8", "httpx>=0.27", "vl-convert-python>=1.7"]
 
 [project.urls]
 Homepage = "https://csv.jlbou.dev"
-Source = "https://github.com/jlbou/csv-analyser"
-Issues = "https://github.com/jlbou/csv-analyser/issues"
-Changelog = "https://github.com/jlbou/csv-analyser/blob/main/CHANGELOG.md"
+Source = "https://github.com/jlbou/csv-analyzer"
+Issues = "https://github.com/jlbou/csv-analyzer/issues"
+Changelog = "https://github.com/jlbou/csv-analyzer/blob/main/CHANGELOG.md"
 
 [tool.setuptools.packages.find]
 include = ["csv_analyzer*"]
