@@ -17,7 +17,7 @@ from csv_analyzer.utils.analysis import get_column_info, guess_focus
 from csv_analyzer.utils.chart_helpers import AGGREGATIONS, MAX_HEATMAP_COLUMNS, NO_VALUE
 from csv_analyzer.utils.choices import (columns_of, default_group, default_value, first_chartable, group_columns,
                            heatmap_columns)
-from csv_analyzer.utils.quality import format_number
+from csv_analyzer.i18n import integer, number as format_number, percent
 from csv_analyzer.utils.report import LABELS_URL, TILES_ATTRIBUTION, TILES_MAX_ZOOM, TILES_URL, map_data
 from csv_analyzer.utils.types import ColumnType, find_coordinates
 
@@ -102,13 +102,13 @@ def column_card(df, types, chosen, t, stats_rows: dict) -> dict:
     column_type = types[column]
     info = get_column_info(df, column)
     facts = [(t("column.type"), t(f"type.{column_type.value}")),
-             (t("column.missing"), f"{int(series.isna().sum()):,} ({series.isna().mean():.1%})"),
-             (t("column.unique"), f"{info['Unique values']:,}")]
+             (t("column.missing"), f"{integer(series.isna().sum())} ({percent(series.isna().mean())})"),
+             (t("column.unique"), integer(info['Unique values']))]
     if is_numeric_dtype(series) and series.notna().any():
         facts += [(t(f"stats.{name}"), value) for name, value in stats_rows.get(column, [])]
     elif is_datetime64_any_dtype(series) and series.notna().any():
         facts += [(t("column.first"), info["First"]), (t("column.last"), info["Last"])]
-    frequent = [(value, f"{count:,}") for value, count in info["Most frequent values"].items()]
+    frequent = [(value, integer(count)) for value, count in info["Most frequent values"].items()]
 
     spec, message = None, None
     if series.dropna().empty:
@@ -160,11 +160,11 @@ def map_card(df, types, chosen, t) -> dict | None:
     found = map_data(df, lat, lon, focus)
     legend = [(color, f"{format_number(low)} – {format_number(high)}") for color, low, high in found["legend"]]
     if focus and found["missing"]:
-        legend.append((NO_VALUE, t("map.no_value", count=f"{found['missing']:,}")))
+        legend.append((NO_VALUE, t("map.no_value", count=integer(found['missing']))))
     payload = {"points": found["points"], "palette": found["palette"], "label": focus or "",
                "tiles": TILES_URL, "labels": LABELS_URL, "nativeZoom": TILES_MAX_ZOOM,
                "attribution": TILES_ATTRIBUTION}
-    note = (t("map.sampled", shown=f"{found['shown']:,}", total=f"{found['total']:,}")
+    note = (t("map.sampled", shown=integer(found['shown']), total=integer(found['total']))
             if found["shown"] < found["total"] else None)
     return {"payload": json.dumps(payload).replace("</", "<\\/").replace("<!--", "<\\!--"),
             "legend": legend, "focus": focus, "note": note}

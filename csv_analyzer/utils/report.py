@@ -21,6 +21,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from csv_analyzer.i18n import date, integer, language, text
 from csv_analyzer.utils import chart_helpers as charts
 from csv_analyzer.utils import vl_charts
 from csv_analyzer.utils.analysis import get_summary
@@ -84,23 +85,24 @@ def _build_report(df: pd.DataFrame, types: dict[str, ColumnType], options: Repor
         _column_charts_section(df, types, options.focus),
     ]
     body = "\n".join(s for s in sections[1:] if s)
-    title = _e(f"CSV Analyzer report: {options.file_name}")
+    title = _e(text("report.title", name=options.file_name))
     rows, columns = summary["Number of rows"], summary["Number of columns"]
+    meta = _e(text("report.rows_columns", rows=integer(rows), columns=integer(columns)))
+    footer = _e(text("report.footer", date=date(datetime.now(), "%d %B %Y, %H:%M")))
     return f"""<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8">
+<html lang="{language()}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{title}</title>
 <style>{_font_face()}{_CSS}</style></head>
 <body>
 <header class="bar"><div class="bar-row">
   <span class="brand">{_MARK}CSV Analyzer</span><span class="sep">/</span>
-  <span class="file">{_e(options.file_name)}</span><span class="meta">{rows:,} rows, {columns:,} columns</span>
+  <span class="file">{_e(options.file_name)}</span><span class="meta">{meta}</span>
 </div></header>
 <main>
 {sections[0]}
 {body}
-<footer>Generated with CSV Analyzer on {datetime.now():%d %B %Y, %H:%M}.
-Values are computed automatically; check them before taking decisions.</footer>
+<footer>{footer}</footer>
 </main>{_chart_scripts() if "class='vl'" in body else ""}</body></html>"""
 
 
@@ -110,13 +112,13 @@ def _header(df, summary, quality, options):
     metrics = "".join(
         f"<div class='metric'><span class='value'>{value}</span><span class='label'>{label}</span></div>"
         for label, value in [
-            ("Rows", f"{summary['Number of rows']:,}"),
-            ("Columns", f"{summary['Number of columns']:,}"),
-            ("Duplicated rows", f"{summary['Number of duplicated']:,}"),
-            ("Columns to review", f"{len(quality):,}"),
+            (text("metrics.rows"), integer(summary['Number of rows'])),
+            (text("metrics.columns"), integer(summary['Number of columns'])),
+            (text("metrics.duplicates"), integer(summary['Number of duplicated'])),
+            (text("metrics.to_review"), integer(len(quality))),
         ]
     )
-    focus = (f"<p class='lead'>What this report explains: <b>{_e(options.focus)}</b></p>"
+    focus = (f"<p class='lead'>{_e(text('report.explains'))} <b>{_e(options.focus)}</b></p>"
              if options.focus else "")
     return f"<h1>{_e(options.file_name)}</h1>{focus}<div class='metrics'>{metrics}</div>"
 
@@ -124,32 +126,33 @@ def _header(df, summary, quality, options):
 def _quality_section(quality, duplicates):
     sentences = issue_sentences(quality, duplicates)
     if not sentences:
-        return ("<section class='checks ok'><h2>Data quality</h2>"
-                "<p>No missing values, empty or constant columns, extreme values or duplicated rows.</p></section>")
-    heading = "1 thing to check" if len(sentences) == 1 else f"{len(sentences)} things to check"
+        return (f"<section class='checks ok'><h2>{_e(text('report.quality'))}</h2>"
+                f"<p>{_e(text('report.quality_none'))}</p></section>")
+    heading = (text("report.check_one") if len(sentences) == 1
+               else text("report.check_many", count=integer(len(sentences))))
     items = "".join(f"<li>{f'<b>{_e(column)}</b>: ' if column else ''}{_e(text)}</li>"
                     for column, text in sentences)
-    return (f"<section class='checks'><h2>Data quality</h2><p class='checks-lead'>{heading} "
-            f"before you trust the numbers</p><ul>{items}</ul></section>")
+    return (f"<section class='checks'><h2>{_e(text('report.quality'))}</h2><p class='checks-lead'>{_e(heading)} "
+            f"{_e(text('report.check_lead'))}</p><ul>{items}</ul></section>")
 
 
 def _types_section(df, types):
     # No example values on purpose: they could be personal data (emails, names).
     rows = pd.DataFrame({
-        "column": list(df.columns),
-        "type": [types[c].value for c in df.columns],
-        "missing (%)": [round(df[c].isna().mean() * 100, 1) for c in df.columns],
-        "distinct values": [int(df[c].nunique()) for c in df.columns],
+        text("report.col.column"): list(df.columns),
+        text("report.col.type"): [types[c].value for c in df.columns],
+        text("report.col.missing"): [round(df[c].isna().mean() * 100, 1) for c in df.columns],
+        text("report.col.distinct"): [int(df[c].nunique()) for c in df.columns],
     })
-    return _card("Columns", _fold(_table(rows), len(rows)))
+    return _card(_e(text("report.columns")), _fold(_table(rows), len(rows)))
 
 
 def _statistics_section(statistics):
     if statistics is None:
         return ""
     # One row per column: a wide table with dozens of columns doesn't fit a page.
-    return _card("Statistics", _fold(_table(statistics.T.round(2), index=True), len(statistics.columns)),
-                 hint="Numeric columns, one per row.")
+    return _card(_e(text("report.statistics")), _fold(_table(statistics.T.round(2), index=True), len(statistics.columns)),
+                 hint=_e(text("report.statistics_hint")))
 
 
 def _focus_section(df, types, options):
@@ -165,14 +168,14 @@ def _focus_section(df, types, options):
             parts.append(_vl(vl_charts.numeric_over_time(df, focus, group, options.agg)))
         elif types[group] is ColumnType.CATEGORICAL:
             parts.append(_vl(vl_charts.numeric_by_category(df, focus, group, options.agg)))
-    return _card(f"What explains {_e(focus)}", "".join(parts)) if parts else ""
+    return _card(_e(text("report.what_explains", name=focus)), "".join(parts)) if parts else ""
 
 
 def _locations_section(df, options):
     if not options.coordinates:
         return ""
     lat, lon = options.coordinates
-    return _card("Map", interactive_map(df, lat, lon, options.focus))
+    return _card(_e(text("report.map")), interactive_map(df, lat, lon, options.focus))
 
 
 def map_data(df, lat, lon, focus=None) -> dict:
@@ -209,7 +212,8 @@ def interactive_map(df, lat, lon, focus=None) -> str:
     found = map_data(df, lat, lon, focus)
     note = ""
     if found["shown"] < found["total"]:
-        note = f"<p class='note'>Showing a random sample of {found['shown']:,} of {found['total']:,} points.</p>"
+        sampled = text("report.map_sampled", shown=integer(found["shown"]), total=integer(found["total"]))
+        note = f"<p class='note'>{_e(sampled)}</p>"
     # Leaflet renders tooltips as HTML: the column name must be escaped here too.
     payload = _json_for_script({"points": found["points"], "palette": found["palette"], "label": _e(focus or ""),
                                 "tiles": TILES_URL, "labels": LABELS_URL, "nativeZoom": TILES_MAX_ZOOM,
@@ -246,8 +250,8 @@ def _map_legend(focus, legend, missing):
                 f"fill='{color}'/></svg>{_e(label)}</span>")
     items = [item(c, f"{format_number(lo)} – {format_number(hi)}") for c, lo, hi in legend]
     if missing:
-        items.append(item(charts.NO_VALUE, f"no value ({missing:,})"))
-    return (f"<p class='legend'><b>{_e(focus)}</b>: light is the lowest 20%, dark the highest 20%."
+        items.append(item(charts.NO_VALUE, text("report.map_no_value", count=integer(missing))))
+    return (f"<p class='legend'><b>{_e(focus)}</b>: {_e(text('report.map_legend'))}"
             f"<br>{''.join(items)}</p>")
 
 
@@ -264,7 +268,7 @@ def _correlation_section(df, types, options):
     if len(numeric) > charts.MAX_HEATMAP_COLUMNS and options.focus in numeric:
         ranked = charts.spearman_with(df[numeric], options.focus).abs().sort_values(ascending=False)
         numeric = [options.focus, *ranked.index[: charts.MAX_HEATMAP_COLUMNS - 1]]
-    return _card("Correlation", f"<div class='scroll'>{_vl(vl_charts.correlation(df[numeric]))}</div>")
+    return _card(_e(text("report.correlation")), f"<div class='scroll'>{_vl(vl_charts.correlation(df[numeric]))}</div>")
 
 
 def _column_charts_section(df, types, focus=None):
@@ -280,10 +284,10 @@ def _column_charts_section(df, types, focus=None):
             images.append(_vl(vl_charts.top_categories(df[c])))
         else:
             images.append(_vl(vl_charts.counts_over_time(df[c])))
-    what = f"most related to {_e(focus)} first" if focus else "in file order"
-    note = (f"<p class='note'>{len(shown)} of {len(chartable)} columns with a readable chart, {what}.</p>"
-            if len(chartable) > len(shown) else "")
-    return _card("Columns one by one", note + "".join(f"<div class='scroll'>{i}</div>" for i in images))
+    what = text("report.related_first", name=focus) if focus else text("report.file_order")
+    counted = text("report.charts_note", shown=integer(len(shown)), total=integer(len(chartable)), order=what)
+    note = f"<p class='note'>{_e(counted)}</p>" if len(chartable) > len(shown) else ""
+    return _card(_e(text("report.one_by_one")), note + "".join(f"<div class='scroll'>{i}</div>" for i in images))
 
 
 def _chart_worthy_columns(df, types, focus):
@@ -340,14 +344,15 @@ def _chart_scripts() -> str:
     """The Vega libraries (embedded once) and the code that draws every chart placeholder."""
     libraries = "".join(f"<script>{(_VEGA / name).read_text()}</script>"
                         for name in ("vega.min.js", "vega-lite.min.js", "vega-embed.min.js"))
+    failed = _json_for_script(text("report.chart_failed"))
     draw = """<script>
 document.querySelectorAll("div.vl").forEach(function (el) {
   var spec = JSON.parse(el.getAttribute("data-spec"));
   vegaEmbed(el, spec, {actions: false, renderer: "svg"}).catch(function (err) {
-    el.textContent = "This chart could not be drawn: " + err.message;
+    el.textContent = %s + err.message;
   });
 });
-</script>"""
+</script>""" % failed
     return libraries + draw
 
 
@@ -367,7 +372,7 @@ def _fold(content: str, rows: int) -> str:
     """Long tables start folded so the report stays readable; one click opens them."""
     if rows <= FOLD_TABLES_OVER or not content:
         return content
-    return f"<details><summary>Show {rows} rows</summary>{content}</details>"
+    return f"<details><summary>{_e(text('report.show_rows', count=integer(rows)))}</summary>{content}</details>"
 
 
 def _card(title: str, content: str, hint: str | None = None) -> str:
@@ -403,11 +408,11 @@ def add_share_header(report_html: str, expires_at: datetime, app_url: str) -> st
     """The report as served from a share link: a banner on top (who made it, when the link
     expires, a way to the app) and tags that keep it out of search engines and keep the
     link's address from being sent to the map tile server."""
-    date = f"{expires_at.day} {expires_at:%B %Y}"
+    expires = f"{expires_at.day} {date(expires_at, '%B %Y')}"
     app = _e(app_url)
-    banner = (f"<div class='shared'><span>Shared with <a href='{app}'>CSV Analyzer</a> · "
-              f"this link expires on {date} · content provided by the person who shared it</span>"
-              f"<a class='cta' href='{app}'>Analyze your own CSV</a></div>")
+    shared = _e(text("report.shared", app="\0", date=expires)).replace("\0", f"<a href='{app}'>CSV Analyzer</a>")
+    banner = (f"<div class='shared'><span>{shared}</span>"
+              f"<a class='cta' href='{app}'>{_e(text('report.own_csv'))}</a></div>")
     report_html = report_html.replace("<head>", "<head>" + _SHARE_HEAD, 1)
     return report_html.replace("<body>", "<body>" + banner, 1)
 

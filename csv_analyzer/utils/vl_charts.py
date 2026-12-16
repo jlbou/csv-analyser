@@ -13,9 +13,10 @@ import altair as alt
 import numpy as np
 import pandas as pd
 
+from csv_analyzer.i18n import compact, date, decimal, integer, percent, text
 from csv_analyzer.utils.chart_helpers import (AGGREGATIONS, palette, BASELINE, GRID, INK, INK_SECONDARY, NEUTRAL,
-                          TAIL_FACTOR, TOP_N, MAX_HEATMAP_COLUMNS, _FREQ_NAMES, choose_frequency,
-                          compact, spearman_with)
+                          TAIL_FACTOR, TOP_N, MAX_HEATMAP_COLUMNS, choose_frequency, freq_name,
+                          spearman_with)
 
 WIDTH = "container"         # single charts stretch to the page...
 STACKED_WIDTH = 680         # ...stacked ones (histogram over boxplot) can't, so they get a fixed width
@@ -67,12 +68,12 @@ def numeric_distribution(series: pd.Series) -> alt.Chart:
         # the boxplot below carries the x axis; repeating its labels here is noise
         x=alt.X("start:Q", title=None, scale=x_scale, axis=alt.Axis(labels=False, domain=False)),
         x2="end:Q",
-        y=alt.Y("rows:Q", title="Rows", axis=alt.Axis(format=_axis_format(bins["rows"].max()), grid=True)),
+        y=alt.Y("rows:Q", title=text("chart.rows"), axis=alt.Axis(format=_axis_format(bins["rows"].max()), grid=True)),
         # with x2 set, Vega-Lite would draw a horizontal bar; y2 = 0 makes it a column from the axis up
         y2=alt.datum(0),
-        tooltip=[alt.Tooltip("range:N", title=name), alt.Tooltip("rows:Q", title="Rows", format=",")],
+        tooltip=[alt.Tooltip("range:N", title=name), alt.Tooltip("rows:Q", title=text("chart.rows"), format=",")],
     ).properties(width=STACKED_WIDTH, height=HEIGHT - 70)
-    median_rule = alt.Chart(pd.DataFrame({"x": [median], "label": [f"median {compact(median)}"]})).mark_rule(
+    median_rule = alt.Chart(pd.DataFrame({"x": [median], "label": [text("chart.median_label", value=compact(median))]})).mark_rule(
         color=INK_SECONDARY, strokeDash=[6, 4], strokeWidth=1.5).encode(x="x:Q")
     # label on the right of the line, or on its left when the median sits near the right edge
     near_right = median > bins["start"].min() + 0.8 * (bins["end"].max() - bins["start"].min())
@@ -81,13 +82,13 @@ def numeric_distribution(series: pd.Series) -> alt.Chart:
                                          fontSize=11).encode(text="label:N", y=alt.value(0))
 
     box = _boxplot(shown, name, x_scale)
-    reading = f"{len(values):,} values · median {compact(median)} · box: middle 50%, dots: unusual values"
+    reading = text("chart.distribution.reading", count=integer(len(values)), median=compact(median))
     if long_tail:
         hidden = int((values > p99).sum())
-        reading += f" · {hidden:,} values above {compact(p99)} not drawn (max {compact(values.max())})"
+        reading += text("chart.distribution.tail", count=integer(hidden), p99=compact(p99), max=compact(values.max()))
 
     return alt.vconcat(hist + median_rule + median_label, box, spacing=4).resolve_scale(x="shared").properties(
-        title=alt.Title(f"Distribution of {name}", subtitle=reading))
+        title=alt.Title(text("chart.distribution.title", name=name), subtitle=reading))
 
 
 def top_categories(series: pd.Series, top_n: int = TOP_N) -> alt.Chart:
@@ -96,11 +97,11 @@ def top_categories(series: pd.Series, top_n: int = TOP_N) -> alt.Chart:
     total = int(counts.sum())
     data = counts.head(top_n).rename_axis("value").reset_index(name="rows")
     data["share"] = data["rows"] / total
-    data["text"] = [f"{compact(r)}  ({s:.0%})" for r, s in zip(data["rows"], data["share"])]
-    return _hbar(data, "value", "rows", name=str(series.name), value_title="Rows",
-                 extra_tooltip=[alt.Tooltip("share:Q", title="Share", format=".1%")]).properties(
-        title=alt.Title(_top_title(f"Most frequent values of {series.name}", len(counts), top_n),
-                        subtitle=f"Rows per value, out of {total:,} with a value"))
+    data["text"] = [f"{compact(r)}  ({percent_label(s)})" for r, s in zip(data["rows"], data["share"])]
+    return _hbar(data, "value", "rows", name=str(series.name), value_title=text("chart.rows"),
+                 extra_tooltip=[alt.Tooltip("share:Q", title=text("chart.share"), format=".1%")]).properties(
+        title=alt.Title(_top_title(text("chart.top.title", name=series.name), len(counts), top_n),
+                        subtitle=text("chart.top.subtitle", total=integer(total))))
 
 
 def counts_over_time(series: pd.Series) -> alt.Chart:
@@ -109,9 +110,10 @@ def counts_over_time(series: pd.Series) -> alt.Chart:
     freq = choose_frequency(dates)
     counts = dates.dt.to_period(freq).value_counts().sort_index()
     data = pd.DataFrame({"when": counts.index.to_timestamp(), "value": counts.values.astype(float)})
-    return _line(data, freq, value_title="Rows", from_zero=True).properties(
-        title=alt.Title(f"Rows per {_FREQ_NAMES[freq]} · {series.name}",
-                        subtitle=f"{len(dates):,} dates from {dates.min():%d %b %Y} to {dates.max():%d %b %Y}"))
+    return _line(data, freq, value_title=text("chart.rows"), from_zero=True).properties(
+        title=alt.Title(text("chart.over_time.title", period=freq_name(freq), name=series.name),
+                        subtitle=text("chart.over_time.subtitle", count=integer(len(dates)),
+                                      first=date(dates.min()), last=date(dates.max()))))
 
 
 # ------------------------------------------------------------ two columns
@@ -126,22 +128,27 @@ def numeric_by_category(df: pd.DataFrame, value: str, category: str, agg: str = 
     data["rows"] = data["group"].map(counts).astype(int)
     decimals = _decimals(data["value"])
     data["text"] = [compact(v, decimals) for v in data["value"]]
-    return _hbar(data, "group", "value", name=category, value_title=f"{agg} of {value}",
-                 extra_tooltip=[alt.Tooltip("rows:Q", title="Rows", format=",")]).properties(
-        title=alt.Title(_top_title(f"{agg.capitalize()} of {value} by {category}", len(grouped), top_n),
-                        subtitle=f"Largest first · each bar is the {agg} of {value} for that {category}"))
+    name = text(f"aggname.{agg}")
+    return _hbar(data, "group", "value", name=category, value_title=text("chart.agg_of", agg=name, value=value),
+                 extra_tooltip=[alt.Tooltip("rows:Q", title=text("chart.rows"), format=",")]).properties(
+        title=alt.Title(_top_title(text("chart.by_category.title", Agg=name.capitalize(), value=value,
+                                        category=category), len(grouped), top_n),
+                        subtitle=text("chart.by_category.subtitle", agg=name, value=value, category=category)))
 
 
-def numeric_over_time(df: pd.DataFrame, value: str, date: str, agg: str = "mean") -> alt.Chart:
+def numeric_over_time(df: pd.DataFrame, value: str, date_column: str, agg: str = "mean") -> alt.Chart:
     """A numeric column aggregated per period of a date column."""
-    data = df[[date, value]].dropna(subset=[date])
-    freq = choose_frequency(data[date])
-    grouped = data.groupby(data[date].dt.to_period(freq))[value].agg(AGGREGATIONS[agg]).sort_index()
+    data = df[[date_column, value]].dropna(subset=[date_column])
+    freq = choose_frequency(data[date_column])
+    grouped = data.groupby(data[date_column].dt.to_period(freq))[value].agg(AGGREGATIONS[agg]).sort_index()
     # A period whose values are all missing has no mean: leave a gap, don't draw a point at NaN.
     grouped = grouped.dropna()
     line_data = pd.DataFrame({"when": grouped.index.to_timestamp(), "value": grouped.values.astype(float)})
-    return _line(line_data, freq, value_title=f"{agg} of {value}", from_zero=agg in ("sum", "count")).properties(
-        title=alt.Title(f"{agg.capitalize()} of {value} per {_FREQ_NAMES[freq]}", subtitle=f"Grouped by {date}"))
+    name = text(f"aggname.{agg}")
+    return _line(line_data, freq, value_title=text("chart.agg_of", agg=name, value=value),
+                 from_zero=agg in ("sum", "count")).properties(
+        title=alt.Title(text("chart.value_over_time.title", Agg=name.capitalize(), value=value, period=freq_name(freq)),
+                        subtitle=text("chart.value_over_time.subtitle", date=date_column)))
 
 
 def correlation(df: pd.DataFrame, matrix: pd.DataFrame | None = None) -> alt.Chart:
@@ -159,7 +166,7 @@ def correlation(df: pd.DataFrame, matrix: pd.DataFrame | None = None) -> alt.Cha
     # must not collide with these helper names.
     long = pd.DataFrame([(names[i], names[j], float(corr.iat[i, j]))
                          for i in range(len(names)) for j in range(len(names))], columns=["a", "b", "r"]).dropna()
-    long["text"] = long["r"].map(lambda r: "0.00" if abs(r) < 0.005 else f"{r:.2f}")  # no "-0.00"
+    long["text"] = long["r"].map(lambda r: decimal(0, 2) if abs(r) < 0.005 else decimal(r, 2))  # no "-0.00"
 
     size = max(260, min(560, 36 * len(names)))
     base = alt.Chart(long).encode(
@@ -167,10 +174,11 @@ def correlation(df: pd.DataFrame, matrix: pd.DataFrame | None = None) -> alt.Cha
         y=alt.Y("a:N", title=None, sort=names, axis=alt.Axis(labelLimit=160)),
     )
     cells = base.mark_rect(stroke="white", strokeWidth=2).encode(
-        color=alt.Color("r:Q", title="correlation",
+        color=alt.Color("r:Q", title=text("chart.correlation.legend"),
                         scale=alt.Scale(domain=[-1, 0, 1], range=[palette().negative, NEUTRAL, palette().positive]),
                         legend=alt.Legend(values=[-1, -0.5, 0, 0.5, 1], format=".1~f", gradientLength=size * 0.6)),
-        tooltip=[alt.Tooltip("a:N", title="Column"), alt.Tooltip("b:N", title="With"),
+        tooltip=[alt.Tooltip("a:N", title=text("chart.correlation.column")),
+                 alt.Tooltip("b:N", title=text("chart.correlation.with")),
                  alt.Tooltip("r:Q", title="Spearman", format=".2f")],
     )
     layers = cells
@@ -183,8 +191,7 @@ def correlation(df: pd.DataFrame, matrix: pd.DataFrame | None = None) -> alt.Cha
     label_room = min(170, 8 * max(len(n) for n in names))
     frame = {"pixel_width": size + label_room + 130, "pixel_height": size + label_room + 80}
     return layers.properties(width=size, height=size, usermeta=frame, title=alt.Title(
-        "Correlation between numeric columns",
-        subtitle="Spearman · from -1 (one rises as the other falls) through 0 (unrelated) to +1 (rise together)"))
+        text("chart.correlation.title"), subtitle=text("chart.correlation.subtitle")))
 
 
 def target_correlation(df: pd.DataFrame, target: str, top_n: int = TOP_N,
@@ -197,7 +204,7 @@ def target_correlation(df: pd.DataFrame, target: str, top_n: int = TOP_N,
     corr = corr.reindex(corr.abs().sort_values(ascending=False).index)
     data = corr.head(top_n).rename_axis("column").reset_index(name="r")
     data["column"] = data["column"].astype(str)
-    data["text"] = data["r"].map(lambda r: "0.00" if abs(r) < 0.005 else f"{r:+.2f}")  # no "-0.00"
+    data["text"] = data["r"].map(lambda r: decimal(0, 2) if abs(r) < 0.005 else ("+" if r > 0 else "") + decimal(r, 2))  # no "-0.00"
     data["label"] = data["column"].map(_short)
     order = data["label"].tolist()
 
@@ -206,17 +213,18 @@ def target_correlation(df: pd.DataFrame, target: str, top_n: int = TOP_N,
         x=alt.X("r:Q", scale=alt.Scale(domain=[-1.15, 1.15]), axis=None),
         y=y,
         color=alt.condition(alt.datum.r > 0, alt.value(palette().positive), alt.value(palette().negative)),
-        tooltip=[alt.Tooltip("column:N", title="Column"), alt.Tooltip("r:Q", title="Spearman", format="+.2f")],
+        tooltip=[alt.Tooltip("column:N", title=text("chart.correlation.column")),
+                 alt.Tooltip("r:Q", title="Spearman", format="+.2f")],
     )
     # positive values: label right of the bar tip; negative: left of it
     label = alt.Chart(data).encode(x="r:Q", y=y, text="text:N")
-    text = (label.mark_text(fontSize=11, color=INK_SECONDARY, align="left", dx=6).transform_filter(alt.datum.r > 0)
+    tips = (label.mark_text(fontSize=11, color=INK_SECONDARY, align="left", dx=6).transform_filter(alt.datum.r > 0)
             + label.mark_text(fontSize=11, color=INK_SECONDARY, align="right", dx=-6).transform_filter(alt.datum.r <= 0))
     zero = alt.Chart(pd.DataFrame({"x": [0]})).mark_rule(color=BASELINE).encode(x="x:Q")
-    return (bars + text + zero).properties(
+    return (bars + tips + zero).properties(
         width=WIDTH, height=_bar_height(len(data)), title=alt.Title(
-            _top_title(f"What moves with {target}", len(corr), top_n),
-            subtitle=f"Spearman correlation · right: higher {target} comes with higher values · left: with lower"))
+            _top_title(text("chart.moves.title", target=target), len(corr), top_n),
+            subtitle=text("chart.moves.subtitle", target=target)))
 
 
 # ---------------------------------------------------------------- helpers
@@ -236,8 +244,8 @@ def _hbar(data: pd.DataFrame, label: str, value: str, name: str, value_title: st
     bars = alt.Chart(data).mark_bar(cornerRadiusEnd=4, height={"band": 0.62}).encode(
         x=alt.X(f"{value}:Q", axis=None, scale=alt.Scale(domain=[0, (top or 1.0) * 1.18], nice=False)),
         y=y, tooltip=tooltip)
-    text = bars.mark_text(align="left", dx=6, color=INK_SECONDARY, fontSize=11).encode(text="text:N")
-    return (bars + text).properties(width=WIDTH, height=_bar_height(len(data)))
+    tips = bars.mark_text(align="left", dx=6, color=INK_SECONDARY, fontSize=11).encode(text="text:N")
+    return (bars + tips).properties(width=WIDTH, height=_bar_height(len(data)))
 
 
 def _line(data: pd.DataFrame, freq: str, value_title: str, from_zero: bool) -> alt.Chart:
@@ -248,7 +256,7 @@ def _line(data: pd.DataFrame, freq: str, value_title: str, from_zero: bool) -> a
     x = alt.X("when:T", title=None, axis=axis)
     y = alt.Y("value:Q", title=value_title, scale=y_scale,
               axis=alt.Axis(format=_axis_format(data["value"].abs().max()), grid=True))
-    tooltip = [alt.Tooltip("when:T", title=_FREQ_NAMES[freq].capitalize(), format=fmt),
+    tooltip = [alt.Tooltip("when:T", title=freq_name(freq).capitalize(), format=fmt),
                alt.Tooltip("value:Q", title=value_title, format=",.4~g")]
     area = alt.Chart(data).mark_area(opacity=0.08, color=palette().series).encode(x=x, y=y)
     line = alt.Chart(data).mark_line(
@@ -288,10 +296,11 @@ def _boxplot(values: pd.Series, name: str, x_scale: alt.Scale) -> alt.Chart:
     if len(outliers) > MAX_OUTLIER_POINTS:
         outliers = outliers.sample(MAX_OUTLIER_POINTS, random_state=0)
 
-    tooltip = [alt.Tooltip("low:Q", title="Lowest (no outliers)", format=",.4~g"),
-               alt.Tooltip("q1:Q", title="25%", format=",.4~g"), alt.Tooltip("median:Q", title="Median", format=",.4~g"),
+    tooltip = [alt.Tooltip("low:Q", title=text("chart.box.low"), format=",.4~g"),
+               alt.Tooltip("q1:Q", title="25%", format=",.4~g"),
+               alt.Tooltip("median:Q", title=text("chart.box.median"), format=",.4~g"),
                alt.Tooltip("q3:Q", title="75%", format=",.4~g"),
-               alt.Tooltip("high:Q", title="Highest (no outliers)", format=",.4~g")]
+               alt.Tooltip("high:Q", title=text("chart.box.high"), format=",.4~g")]
     x_axis = alt.Axis(format=_axis_format(values.abs().max()), title=name)
     whisker = alt.Chart(stats).mark_rule(color=BASELINE).encode(
         x=alt.X("low:Q", scale=x_scale, axis=x_axis), x2="high:Q", tooltip=tooltip)
@@ -339,5 +348,10 @@ def _unique_short(labels: pd.Series) -> list[str]:
     return result
 
 
+def percent_label(share: float) -> str:
+    """12% for a bar label (no decimals: the tooltip has them)."""
+    return percent(share, 0)
+
+
 def _top_title(title: str, total: int, top_n: int) -> str:
-    return f"{title} (top {top_n} of {total})" if total > top_n else title
+    return text("chart.top_of", title=title, top=top_n, total=integer(total)) if total > top_n else title

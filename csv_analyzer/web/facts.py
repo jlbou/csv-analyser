@@ -16,6 +16,7 @@ from collections import OrderedDict
 
 import pandas as pd
 
+from csv_analyzer.i18n import language
 from csv_analyzer.utils.analysis import get_summary
 from csv_analyzer.utils.quality import quality_report
 
@@ -71,7 +72,8 @@ class Facts:
             with previous._lock:
                 self._pairs = {k: r for k, r in previous._pairs.items() if k[0] in same and k[1] in same}
         self._lock = threading.Lock()
-        self._summary = self._quality = self._ranks = None
+        self._summary = self._ranks = None
+        self._quality = {}  # per language: the checks are sentences
         self._cards = _LRU(MAX_CARDS)
 
     @property
@@ -83,10 +85,12 @@ class Facts:
 
     @property
     def quality(self):
+        """The quality checks, worded in the current language (csv_analyzer.i18n)."""
+        lang = language()
         with self._lock:
-            if self._quality is None:
-                self._quality = quality_report(self.df, self.types)
-            return self._quality
+            if lang not in self._quality:
+                self._quality[lang] = quality_report(self.df, self.types)
+            return self._quality[lang]
 
     def numeric(self) -> list[str]:
         # The same columns the charts pick with select_dtypes(include="number")

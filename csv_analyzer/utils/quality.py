@@ -4,6 +4,7 @@ Works on already-typed data (see utils.types).
 """
 import pandas as pd
 
+from csv_analyzer.i18n import integer, number, percent, text
 from csv_analyzer.utils.types import ColumnType
 
 MOSTLY_EMPTY_RATIO = 0.5
@@ -18,7 +19,8 @@ MIN_ROWS_FOR_EXTREMES = 100  # percentiles of a handful of values mean nothing
 def quality_report(df: pd.DataFrame, types: dict[str, ColumnType]) -> pd.DataFrame:
     """One row per column worth reviewing (missing values, empty, constant, outliers), most missing first.
 
-    Columns: column, type, missing (%), issues (human-readable).
+    Columns: column, type, missing (%), issues (human-readable, in the current language),
+    empty (no value at all: said once for all such columns by issue_sentences).
     """
     rows = []
     for col in df.columns:
@@ -27,22 +29,23 @@ def quality_report(df: pd.DataFrame, types: dict[str, ColumnType]) -> pd.DataFra
         issues = []
 
         if missing == 1:
-            issues.append("empty")
+            issues.append(text("issue.empty"))
         else:
             if missing > MOSTLY_EMPTY_RATIO:
-                issues.append(f"mostly empty ({missing:.0%} missing)")
+                issues.append(text("issue.mostly_empty", share=percent(missing, 0)))
             elif missing > 0:
-                issues.append(f"{missing:.1%} missing" if missing >= 0.001 else "<0.1% missing")
+                issues.append(text("issue.missing", share=percent(missing)) if missing >= 0.001
+                              else text("issue.missing_tiny"))
             if series.nunique() == 1:
-                issues.append(f"constant ({series.dropna().iloc[0]})")
+                issues.append(text("issue.constant", value=series.dropna().iloc[0]))
             if types.get(col) is ColumnType.NUMERIC:
                 issues.extend(extreme_values(series))
 
         if issues:
             rows.append({"column": col, "type": types[col].value,
-                         "missing": round(missing * 100, 1), "issues": "; ".join(issues)})
+                         "missing": round(missing * 100, 1), "issues": "; ".join(issues), "empty": missing == 1})
 
-    report = pd.DataFrame(rows, columns=["column", "type", "missing", "issues"])
+    report = pd.DataFrame(rows, columns=["column", "type", "missing", "issues", "empty"])
     return report.sort_values("missing", ascending=False, ignore_index=True, kind="stable")  # ties keep file order
 
 
@@ -57,18 +60,16 @@ def extreme_values(series: pd.Series) -> list[str]:
     if p99 > 0:
         too_high = values[values > EXTREME_FACTOR * p99]
         if not too_high.empty:
-            issues.append(f"{len(too_high)} value(s) above {EXTREME_FACTOR:g}× the 99th percentile "
-                          f"(max {format_number(too_high.max())}, p99 {format_number(p99)})")
+            issues.append(text("issue.too_high", count=integer(len(too_high)), factor=number(EXTREME_FACTOR),
+                               max=number(too_high.max()), p99=number(p99)))
     if p1 > 0 and (values == 0).any():
-        issues.append(f"{int((values == 0).sum())} zero(s) in an otherwise positive column")
+        issues.append(text("issue.zeros", count=integer((values == 0).sum())))
     if p1 >= 0 and (values < 0).any():
-        issues.append(f"{int((values < 0).sum())} negative value(s) in an otherwise non-negative column")
+        issues.append(text("issue.negatives", count=integer((values < 0).sum())))
     return issues
 
 
-def format_number(value: float) -> str:
-    """11245.03 -> '11,245'; 8.88 -> '8.88' (no scientific notation)."""
-    return f"{value:,.0f}" if abs(value) >= 100 else f"{value:,.3g}"
+format_number = number  # 11245.03 -> '11,245'; 8.88 -> '8.88' (csv_analyzer.i18n.number)
 
 
 MAX_NAMES_IN_SENTENCE = 8
@@ -83,14 +84,14 @@ def issue_sentences(quality: pd.DataFrame, duplicates: int) -> list[tuple[str | 
     """
     sentences: list[tuple[str | None, str]] = []
     if duplicates:
-        sentences.append((None, f"{duplicates:,} duplicated rows."))
-    empty = [row.column for row in quality.itertuples() if row.issues == "empty"]
+        sentences.append((None, text("issue.duplicates", count=integer(duplicates))))
+    empty = [row.column for row in quality.itertuples() if row.empty]
     if len(empty) == 1:
-        sentences.append((empty[0], "empty"))
+        sentences.append((empty[0], text("issue.empty")))
     elif empty:
         names = ", ".join(str(c) for c in empty[:MAX_NAMES_IN_SENTENCE])
         more = len(empty) - MAX_NAMES_IN_SENTENCE
-        tail = f" and {more} more" if more > 0 else ""
-        sentences.append((None, f"{len(empty)} empty columns, with no value at all: {names}{tail}."))
-    sentences += [(row.column, row.issues) for row in quality.itertuples() if row.issues != "empty"]
+        tail = text("issue.and_more", count=integer(more)) if more > 0 else ""
+        sentences.append((None, text("issue.empty_columns", count=integer(len(empty)), names=names, more=tail)))
+    sentences += [(row.column, row.issues) for row in quality.itertuples() if not row.empty]
     return sentences

@@ -12,6 +12,8 @@ from dataclasses import dataclass
 
 import pandas as pd
 
+from csv_analyzer.i18n import compact, text  # noqa: F401  (compact: charts import it from here)
+
 TOP_N = 15                 # more bars than this are unreadable
 MAX_HEATMAP_COLUMNS = 15
 TAIL_FACTOR = 2.0          # max above this × p99: draw the histogram up to p99 only
@@ -93,28 +95,13 @@ def using_palette(key: str | None):
     finally:
         _active.reset(token)
 
-_FREQ_NAMES = {"D": "day", "M": "month", "Y": "year"}
+
+def freq_name(freq: str) -> str:
+    """'D' -> 'day', 'M' -> 'month', 'Y' -> 'year', in the current language."""
+    return text(f"freq.{freq}")
 
 
 # ---------------------------------------------------------------- helpers
-
-def compact(value: float, decimals: int | None = None) -> str:
-    """Readable number for labels and ticks: 950 · 12.4K · 3.1M · 4.73.
-
-    Pass `decimals` to print every label of one chart with the same precision.
-    """
-    value = float(value)
-    magnitude = abs(value)
-    if magnitude >= 1_000_000:
-        return f"{value / 1_000_000:.1f}M".replace(".0M", "M")
-    if magnitude >= 10_000:
-        return f"{value / 1_000:.1f}K".replace(".0K", "K")
-    if decimals is not None:
-        return f"{value:,.{decimals}f}"
-    if magnitude >= 100 or value == int(value):
-        return f"{value:,.0f}"
-    return f"{value:.2f}".rstrip("0").rstrip(".")
-
 
 def spearman_with(numeric: pd.DataFrame, target: str) -> pd.Series:
     """Spearman correlation of every column with `target`, without scipy.

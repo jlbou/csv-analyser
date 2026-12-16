@@ -14,6 +14,8 @@ from pathlib import Path
 
 import pandas as pd
 
+from csv_analyzer.i18n import text
+
 # Tried in order. utf-8-sig also handles the BOM that Excel adds when it
 # exports "CSV UTF-8". cp1252 covers files exported by Excel on Spanish /
 # Western European Windows. latin-1 never fails to decode, so it is the last resort.
@@ -49,11 +51,11 @@ def load_csv(source, max_bytes: int = MAX_FILE_BYTES) -> LoadedCSV:
             with gzip.GzipFile(fileobj=io.BytesIO(raw)) as f:
                 raw = f.read(max_bytes + 1)
         except (OSError, EOFError) as e:
-            raise CSVLoadError("The compressed file is damaged.") from e
+            raise CSVLoadError(text("load.damaged")) from e
     if len(raw) > max_bytes:
-        raise CSVLoadError(f"The file is larger than {max_bytes // (1024 * 1024)} MB.")
+        raise CSVLoadError(text("load.too_big", mb=max_bytes // (1024 * 1024)))
     if not raw.strip():
-        raise CSVLoadError("The file is empty.")
+        raise CSVLoadError(text("load.empty"))
 
     encoding = _detect_encoding(raw)
     separator = _detect_separator(raw[:SNIFF_SAMPLE_CHARS].decode(encoding, errors="ignore"))
@@ -63,12 +65,12 @@ def load_csv(source, max_bytes: int = MAX_FILE_BYTES) -> LoadedCSV:
         # which is faster and holds one copy of the file in memory instead of two.
         df = pd.read_csv(io.BytesIO(raw), sep=separator, dtype=str, encoding=encoding)
     except pd.errors.EmptyDataError as e:
-        raise CSVLoadError("The file has no columns.") from e
+        raise CSVLoadError(text("load.no_columns")) from e
     except pd.errors.ParserError as e:
-        raise CSVLoadError(f"The file is not a valid CSV: {e}") from e
+        raise CSVLoadError(text("load.invalid", reason=e)) from e
 
     if df.empty:
-        raise CSVLoadError("The file has a header but no data rows.")
+        raise CSVLoadError(text("load.no_rows"))
 
     return LoadedCSV(df=df, encoding=encoding, separator=separator)
 
@@ -80,7 +82,7 @@ def _read_bytes(source) -> bytes:
         try:
             return Path(source).read_bytes()
         except FileNotFoundError as e:
-            raise CSVLoadError(f"File {source} not found.") from e
+            raise CSVLoadError(text("load.not_found", path=source)) from e
     if hasattr(source, "getvalue"):  # io.BytesIO and other file-like objects
         return source.getvalue()
     return source.read()
@@ -93,7 +95,7 @@ def _detect_encoding(raw: bytes) -> str:
             return encoding
         except UnicodeDecodeError:
             continue
-    raise CSVLoadError("Could not detect the file encoding.")  # unreachable with latin-1, kept as a guard
+    raise CSVLoadError(text("load.encoding"))  # unreachable with latin-1, kept as a guard
 
 
 def _detect_separator(text: str) -> str:

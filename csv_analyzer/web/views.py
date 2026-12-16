@@ -7,6 +7,7 @@ from dataclasses import dataclass
 
 import pandas as pd
 
+from csv_analyzer.i18n import integer, percent, using_language
 from csv_analyzer.utils.analysis import get_summary, guess_focus
 from csv_analyzer.utils.quality import format_number, issue_sentences, quality_report
 from csv_analyzer.utils.types import ColumnType
@@ -46,15 +47,16 @@ def change_message(change: TypeChange, analysis: Analysis, t) -> dict:
         share = change.failed / change.filled if change.filled else 0
         return {"kind": "lossy", "column": change.column,
                 "index": list(analysis.df.columns).index(change.column), "undo_type": change.before.value,
-                "text": t("change.lossy", name=change.column, type=after, failed=f"{change.failed:,}",
-                          filled=f"{change.filled:,}", share=f"{share:.1%}", examples=examples),
+                "text": t("change.lossy", name=change.column, type=after, failed=integer(change.failed),
+                          filled=integer(change.filled), share=percent(share), examples=examples),
                 "undo": t("change.undo", type=before)}
     return {"kind": "ok", "column": change.column, "text": t("columns.changed", name=change.column, type=after)}
 
 
 def page_context(analysis: Analysis, t, changed: dict | None = None, view: charts.View | None = None) -> dict:
     view = view or charts.View()
-    with using_palette(view.palette):  # every chart below is drawn in the visitor's colours
+    # every chart and sentence below in the visitor's colours and language
+    with using_palette(view.palette), using_language(getattr(t, "lang", None)):
         return _page_context(analysis, t, changed, view)
 
 
@@ -77,7 +79,7 @@ def _page_context(analysis: Analysis, t, changed: dict | None, view: charts.View
     # A column just changed is explained by the change message, not repeated here.
     just_changed = changed["column"] if changed else None
     failed = [
-        t("failed.one" if count == 1 else "failed.many", count=f"{count:,}", column=column,
+        t("failed.one" if count == 1 else "failed.many", count=integer(count), column=column,
           type=t(f"type.{analysis.types[column].value}"))
         for column, count in analysis.failed.items() if count and column != just_changed
     ]
@@ -101,13 +103,13 @@ def _page_context(analysis: Analysis, t, changed: dict | None, view: charts.View
         "changed": changed,
         "id": analysis.id,
         "name": analysis.name,
-        "rows": f"{df.shape[0]:,}",
+        "rows": integer(df.shape[0]),
         "columns_count": df.shape[1],
         **_column_lists(columns),
         "issues_shown": issues[:ISSUES_SHOWN],
         "issues_more": issues[ISSUES_SHOWN:],
-        "metrics": [(t("metrics.rows"), f"{df.shape[0]:,}"), (t("metrics.columns"), f"{df.shape[1]:,}"),
-                    (t("metrics.duplicates"), f"{duplicates:,}"), (t("metrics.to_review"), f"{len(quality):,}")],
+        "metrics": [(t("metrics.rows"), integer(df.shape[0])), (t("metrics.columns"), integer(df.shape[1])),
+                    (t("metrics.duplicates"), integer(duplicates)), (t("metrics.to_review"), integer(len(quality)))],
         "issues": issues,
         "failed": failed,
         "stats": stats,
@@ -175,7 +177,7 @@ def progress_context(progress: Progress, t) -> dict:
         "status": progress.status,
         "id": progress.id,
         "name": progress.name,
-        "rows": f"{progress.rows:,}" if progress.rows is not None else None,
+        "rows": integer(progress.rows) if progress.rows is not None else None,
         "columns_count": len(progress.columns) if progress.columns else None,
         "steps": steps,
         "error": progress.error,
@@ -190,7 +192,7 @@ def _column_lists(columns: list[dict]) -> dict:
 
 def section_context(analysis: Analysis, t, view: charts.View, section: str) -> dict:
     """Only what one card needs, when the visitor changes a choice inside it."""
-    with using_palette(view.palette):
+    with using_palette(view.palette), using_language(getattr(t, "lang", None)):
         return _section_context(analysis, t, view, section)
 
 
