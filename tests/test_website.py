@@ -117,7 +117,7 @@ def test_sitemap_robots_and_llms_txt(site):
     assert 'hreflang="es" href="https://csv.jlbou.dev/es/"' in (site / "sitemap.xml").read_text(encoding="utf-8")
     assert "<lastmod>" not in (site / "sitemap.xml").read_text(encoding="utf-8")   # no date it can't know
     robots = (site / "robots.txt").read_text(encoding="utf-8")
-    assert f"Sitemap: {SITE}/sitemap.xml" in robots and "Disallow: /app/" in robots and "Disallow: /es/app/" in robots
+    assert f"Sitemap: {SITE}/sitemap.xml" in robots and "Disallow" not in robots   # the tool says noindex itself
     llms = (site / "llms.txt").read_text(encoding="utf-8")
     assert llms.startswith("# CSV Analyzer\n\n> ") and f"{SITE}/app/" in llms
 

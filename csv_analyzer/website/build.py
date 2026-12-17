@@ -106,8 +106,11 @@ def sitemap(site_url: str) -> str:
 
 
 def robots(site_url: str) -> str:
-    # The tool itself has nothing for crawlers to read; the upload address takes no GETs.
-    return f"User-agent: *\nDisallow: /app/\nDisallow: /es/app/\n\nSitemap: {site_url}/sitemap.xml\n"
+    # Nothing is disallowed on purpose. The tool's pages (/app/, /es/app/) carry
+    # <meta name="robots" content="noindex">, and a crawler can only obey that if it may fetch
+    # the page: blocked here, Google would keep the linked URL in its index with no text.
+    # Analyses (/app/a/...) are at random addresses linked from nowhere, noindex too.
+    return f"User-agent: *\nAllow: /\n\nSitemap: {site_url}/sitemap.xml\n"
 
 
 def asset_url(path: str) -> str:

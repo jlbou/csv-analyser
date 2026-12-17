@@ -609,3 +609,10 @@ def test_visits_from_your_networks_are_flagged_in_the_usage_log(tmp_path, monkey
     events = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
     assert [e.get("own", False) for e in events] == [True, False]
     assert "85.87" not in log.read_text(encoding="utf-8") and "31.4" not in log.read_text(encoding="utf-8")
+
+
+def test_every_tool_page_says_noindex(tmp_path):
+    """robots.txt lets crawlers in, so the tool's own pages must keep themselves out of the index."""
+    with TestClient(create_app(AnalysisStore(tmp_path / "analyses"))) as c:
+        for path in ("/app/", "/es/app/"):
+            assert '<meta name="robots" content="noindex">' in c.get(path).text, path
