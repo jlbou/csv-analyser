@@ -45,6 +45,9 @@ UPLOADS = ("/upload", "/beta/analyses", "/app/analyses", "/es/app/analyses")
 # One analysis page per upload, each at its own random address: counted as one line.
 ANALYSIS_PAGE = re.compile(r"^(/beta|/app|/es/app)/a/[^/]+")
 PAGE_FILES = re.compile(r"^/(app/|beta/)?static/")   # what only a real browser loads with a page
+# The pages the site has: anything else (sellers.json, humans.txt, ...) is a crawler checking
+# for a file, not a page someone reads, whatever status it got.
+SITE_PAGES = re.compile(r"^(/|/es/?|/privacy|/es/privacy|/404\.html)$|^(/es)?/app(/|$)|^/beta(/|$)")
 OWN_SITE = "jlbou.dev"
 
 
@@ -122,7 +125,8 @@ def summarize(lines, days: int, now: datetime | None = None, own: set[str] = fro
             loaded_files.add(who)
         if status >= 400:                                 # a person's, or a scanner's guess: decided below
             failed[who] += 1
-        if request.get("method") != "GET" or NOT_A_PAGE.search(path) or status >= 400:
+        if (request.get("method") != "GET" or NOT_A_PAGE.search(path) or status >= 400
+                or not SITE_PAGES.search(path)):
             continue
         referrer = " ".join(request.get("headers", {}).get("Referer", []))
         host = urlsplit(referrer).hostname or ""

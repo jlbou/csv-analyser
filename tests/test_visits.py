@@ -131,3 +131,11 @@ def test_crawler_files_are_not_pages_and_scanners_errors_are_bots():
     day = summary["days"][NOW.date()]
     assert day["pages"] == 1 and set(summary["pages"]) == {"/"}
     assert day["errors"] == 1 and day["bots"] == 2
+
+
+def test_only_the_sites_own_pages_are_pages():
+    lines = [entry("/static/style.css")] + [entry(p) for p in (
+        "/", "/es/", "/privacy", "/es/privacy", "/app/", "/es/app/a/abc", "/beta/",        # pages
+        "/sellers.json", "/manifest.json", "/humans.txt", "/appendix", "/es/whatever")]     # not
+    summary = visits.summarize(lines, days=7, now=NOW)
+    assert set(summary["pages"]) == {"/", "/es/", "/privacy", "/es/privacy", "/app/", "/es/app/a/…", "/beta/"}
