@@ -27,14 +27,14 @@ def test_counts_people_pages_uploads_and_bots_apart(tmp_path):
     lines = [
         entry("/", referer="https://www.google.com/"),
         entry("/static/style.css?v=1"),                       # a file the page loads: not a page
-        entry("/app/"), entry("/privacy", ip="10.0.0.0"),
+        entry("/app/"), entry("/privacy", ip="10.0.0.0"),          # 10.0.0.0 loads no page files: a bot
         entry("/upload", method="POST", status=303),
         entry("/", agent="Googlebot/2.1"), entry("/.env", agent=BROWSER, status=404),  # bot, probe
         entry("/", day=1),                                    # too old for 7 days
         "not json",
     ]
     text = visits.render(visits.summarize(lines, days=7, now=NOW))
-    assert "Mon 14 Dec          2      3        1       0      2     0" in text
+    assert "Mon 14 Dec          1      2        1       0      3     0" in text
     assert "www.google.com" in text and "      2  /" not in text.split("Most visited pages")[0]
     assert "(nothing" not in text
 
@@ -52,6 +52,7 @@ def test_an_empty_log_says_so():
 
 def test_streamlit_leftovers_are_left_out_and_spanish_uploads_count():
     lines = [
+        entry("/static/style.css?v=1"),
         entry("/es/"), entry("/es/app/analyses", method="POST", status=303),
         entry("/es/app/a/abc123"), entry("/app/a/def456"), entry("/app/a/ghi789"),
         entry("/_stcore/health", status=410), entry("/app/_stcore/stream", status=410),
@@ -72,7 +73,7 @@ def test_your_own_network_is_counted_apart(tmp_path):
     text = own_file.read_text(encoding="utf-8")
     assert text.count("85.87.13.0") == 1 and "85.87.13.200" not in text and "# added 2026-12-14" in text
     own = visits.read_own(own_file)
-    lines = [entry("/"), entry("/app/"), entry("/", ip="31.4.200.0")]
+    lines = [entry("/"), entry("/app/"), entry("/", ip="31.4.200.0"), entry("/static/style.css", ip="31.4.200.0")]
     summary = visits.summarize(lines, days=7, now=NOW, own=own)
     day = summary["days"][NOW.date()]
     assert day["own"] == 2 and len(day["visitors"]) == 1 and day["pages"] == 1
@@ -103,3 +104,19 @@ def test_hidden_files_are_probes():
     for path in ("/api/.env", "/.hg/requires", "/.DS_Store"):
         assert visits.PROBE.search(path), path
     assert not visits.PROBE.search("/.well-known/security.txt") and not visits.PROBE.search("/app/")
+
+
+def test_scripts_posing_as_browsers_are_bots():
+    """From a cloud server, a browser's User-Agent, pages only: not a person."""
+    lines = [entry("/", ip="34.12.243.0"), entry("/app/", ip="34.12.243.0"), entry("/privacy", ip="34.12.243.0"),
+             entry("/", ip="85.87.13.0"), entry("/static/fonts/x.woff2", ip="85.87.13.0", status=304)]
+    day = visits.summarize(lines, days=7, now=NOW)["days"][NOW.date()]
+    assert len(day["visitors"]) == 1 and day["pages"] == 1 and day["bots"] == 3
+
+
+def test_page_files_count_only_for_the_same_browser_on_the_same_day():
+    lines = [entry("/", day=13), entry("/static/style.css", day=14),      # files the next day: still a bot on the 13th
+             entry("/", agent="Mozilla/5.0 Firefox/133"), entry("/static/style.css")]  # another browser, same address
+    days = visits.summarize(lines, days=7, now=NOW)["days"]
+    assert days[(NOW - visits.timedelta(days=1)).date()]["bots"] == 1
+    assert len(days[NOW.date()]["visitors"]) == 0 and days[NOW.date()]["bots"] == 1

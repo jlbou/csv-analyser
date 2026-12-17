@@ -178,7 +178,9 @@ Two sources, both without cookies:
   Neither source can tell whether someone comes back on another day: that needs accounts.
 
 - **Visits as plain text** (`deploy/visits.py`, standard library only): per day, visitors, pages,
-  uploads, errors and bots, then the most visited pages and the sites people come from:
+  uploads, errors and bots, then the most visited pages and the sites people come from. A visitor
+  is a browser that also loaded the page's own files (`/static/…`) that day; scripts from cloud
+  servers that pose as browsers ask for pages only, and count as bots:
 
   ```bash
   sudo python3 /opt/csv-analyser/deploy/visits.py --days 7

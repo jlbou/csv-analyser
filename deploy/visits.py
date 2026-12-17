@@ -11,6 +11,12 @@ are counted apart, and files the pages load (scripts, styles, fonts) are left ou
 the calls of Streamlit tabs left open since before the move (/_stcore/…): they are a
 browser retrying on its own, not a person.
 
+A visitor is someone whose browser also loaded the page's own files (/static/…) that day:
+a real browser fetches the stylesheet and the font, while scripts that only pretend to be
+one (from cloud servers, with a browser's User-Agent) ask for pages and nothing else. Their
+pages count as bots. The cost: someone back within a day, with those files still cached,
+is not counted again on the second day.
+
 Your own visits: --add-me IP marks the network of that address as yours (shortened the
 way Caddy shortens it, so the file holds no full address). Requests from it are counted
 in their own column, "Own", not as visitors. Over SSH, "${SSH_CLIENT%% *}" is the address
@@ -38,6 +44,7 @@ STREAMLIT = re.compile(r"/_stcore/")
 UPLOADS = ("/upload", "/beta/analyses", "/app/analyses", "/es/app/analyses")
 # One analysis page per upload, each at its own random address: counted as one line.
 ANALYSIS_PAGE = re.compile(r"^(/beta|/app|/es/app)/a/[^/]+")
+PAGE_FILES = re.compile(r"^/(app/|beta/)?static/")   # what only a real browser loads with a page
 OWN_SITE = "jlbou.dev"
 
 
@@ -83,6 +90,8 @@ def summarize(lines, days: int, now: datetime | None = None, own: set[str] = fro
     per_day = defaultdict(lambda: {"visitors": set(), "pages": 0, "bots": 0, "uploads": 0, "errors": 0,
                                    "streamlit": 0, "own": 0})
     pages, referrers = Counter(), Counter()
+    loaded_files = set()          # (day, address, browser) that fetched the page's own files
+    page_views = defaultdict(list)  # (day, address, browser) -> [(page, referrer host)]
     for line in lines:
         try:
             entry = json.loads(line)
@@ -109,15 +118,26 @@ def summarize(lines, days: int, now: datetime | None = None, own: set[str] = fro
             stats["errors"] += 1
         if request.get("method") == "POST" and path in UPLOADS and status < 400:
             stats["uploads"] += 1
+        who = (day, request.get("client_ip") or request.get("remote_ip"), agent)
+        if PAGE_FILES.search(path) and status < 400:      # 304 too: the browser asked
+            loaded_files.add(who)
         if request.get("method") != "GET" or NOT_A_PAGE.search(path) or status >= 400:
             continue
-        stats["pages"] += 1
-        stats["visitors"].add((request.get("client_ip") or request.get("remote_ip"), agent))
-        pages[ANALYSIS_PAGE.sub(r"\1/a/…", path)] += 1
         referrer = " ".join(request.get("headers", {}).get("Referer", []))
         host = urlsplit(referrer).hostname or ""
-        if host and not host.endswith(OWN_SITE):
-            referrers[host] += 1
+        page_views[who].append((ANALYSIS_PAGE.sub(r"\1/a/…", path), host))
+    # Only now is it known who loaded the page's files: a person, or a script posing as a browser.
+    for who, views in page_views.items():
+        stats = per_day[who[0]]
+        if who not in loaded_files:
+            stats["bots"] += len(views)
+            continue
+        stats["pages"] += len(views)
+        stats["visitors"].add(who[1:])
+        for page, host in views:
+            pages[page] += 1
+            if host and not host.endswith(OWN_SITE):
+                referrers[host] += 1
     return {"days": dict(sorted(per_day.items())), "pages": pages, "referrers": referrers, "since": since}
 
 
