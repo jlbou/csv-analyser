@@ -204,3 +204,10 @@ def test_install_commands_are_shown_as_code(site):
 def test_the_spanish_404_page(site):
     page = Page((site / "es" / "404.html").read_text(encoding="utf-8"))
     assert "Esta página no existe" in page.html and page.find("meta", name="robots")[0]["content"] == "noindex"
+
+
+def test_each_language_shares_its_own_picture(site):
+    spanish = Page((site / "es" / "index.html").read_text(encoding="utf-8"))
+    assert spanish.find("meta", property="og:image")[0]["content"] == f"{SITE}/static/og-es.png"
+    png = (site / "static" / "og-es.png").read_bytes()
+    assert png[:8] == b"\x89PNG\r\n\x1a\n" and png[16:24] == (1200).to_bytes(4, "big") + (630).to_bytes(4, "big")
