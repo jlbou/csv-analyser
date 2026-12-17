@@ -448,16 +448,16 @@ def test_static_assets_resolve_with_versions(client):
 
 def test_the_chosen_palette_colours_every_chart(client):
     from csv_analyzer.utils.chart_helpers import PALETTES
-    location, page = open_bcn(client, "?palette=green")
-    assert 'value="green" checked' in page.text
+    location, page = open_bcn(client, "?palette=violet")
+    assert 'value="violet" checked' in page.text
     found = specs(page.text)
     for name in ("compare", "column"):
-        assert PALETTES["green"].series in json.dumps(found[name]), name
-        assert PALETTES["blue"].series not in json.dumps(found[name]), name
+        assert PALETTES["violet"].series in json.dumps(found[name]), name
+        assert PALETTES["green"].series not in json.dumps(found[name]), name
     card = client.get(location + "/part?section=compare&palette=amber")
     assert PALETTES["amber"].series in card.text
     _, fallback = open_bcn(client, "?palette=rainbow")
-    assert 'value="blue" checked' in fallback.text
+    assert 'value="green" checked' in fallback.text
 
 
 # ---------------------------------------------------------------- report, sharing, deleting

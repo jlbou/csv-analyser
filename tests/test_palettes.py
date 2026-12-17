@@ -24,7 +24,16 @@ def test_each_ramp_goes_light_to_dark_and_shows_on_white(key):
     lum = [luminance(c) for c in ramp]
     assert lum == sorted(lum, reverse=True)
     assert 1.05 / (lum[0] + 0.05) >= 2.0  # WCAG contrast of the lightest step against white
-    assert PALETTES[key].series in ramp
+    # The series is a step of the ramp, except the default green: it is the site's own
+    # #0B6B52, darker than the shared middle step, with its ramp built at the same hue.
+    assert PALETTES[key].series in ramp or key == DEFAULT_PALETTE
+
+
+def test_the_default_charts_are_the_site_green():
+    from pathlib import Path
+    css = (Path(__file__).resolve().parents[1] / "csv_analyzer" / "website" / "static" / "style.css").read_text()
+    assert DEFAULT_PALETTE == "green" and next(iter(PALETTES)) == "green"   # first in the picker too
+    assert PALETTES["green"].series == "#0B6B52" and "#0B6B52" in css
 
 
 def test_charts_use_the_palette_they_are_made_in():

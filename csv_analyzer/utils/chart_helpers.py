@@ -62,23 +62,27 @@ class Palette:
 
 
 PALETTES = {p.key: p for p in (
+    # The default, in the site's own green: bars and lines are #0B6B52 exactly. Its ramp is at
+    # that hue (169°) on the shared lightness steps; the diverging pole is the ramp's fourth
+    # step, since #0B6B52 itself is below the validator's chroma floor (C 0.091 < 0.10) and
+    # could read as the grey midpoint. All checked with validate_palette.js, like the others.
+    Palette("green", "Green and pink", series="#0B6B52", sequential=("#68c6a5", "#02b38a", "#079472", "#04785c", "#005b45"), tint="#ceebdf",
+            negative="#04785c", positive="#de479b", positive_light="#de94b7", positive_dark="#8a2b60"),
     Palette("blue", "Blue and red", series="#257de0", sequential=("#84b9f3", "#519ced", "#257de0", "#1b64be", "#0f4a96"), tint="#d4e5fa",
             negative="#257de0", positive="#ec4647", positive_light="#e7958e", positive_dark="#932b2a"),
     Palette("teal", "Teal and orange", series="#009090", sequential=("#53c2c2", "#04aeaf", "#009090", "#077575", "#065959"), tint="#caebea",
             negative="#009090", positive="#d76503", positive_light="#e19b74", positive_dark="#873d02"),
     Palette("violet", "Violet and gold", series="#7f66db", sequential=("#ada4ea", "#9887e9", "#7f66db", "#6850b9", "#4f3a91"), tint="#e2e0f9",
             negative="#7f66db", positive="#be7902", positive_light="#d7a365", positive_dark="#774a03"),
-    Palette("green", "Green and pink", series="#009744", sequential=("#7fc18d", "#4db168", "#009744", "#037b37", "#005e28"), tint="#d4ead7",
-            negative="#009744", positive="#de479b", positive_light="#de94b7", positive_dark="#8a2b60"),
     Palette("amber", "Amber and blue", series="#c45c04", sequential=("#e29c74", "#dd7b3f", "#c45c04", "#a04a03", "#7a3702"), tint="#f7ddcf",
             negative="#c45c04", positive="#5e7dff", positive_light="#95abee", positive_dark="#384ca2"),
 )}
-DEFAULT_PALETTE = "blue"
+DEFAULT_PALETTE = "green"
 _active = ContextVar("palette", default=PALETTES[DEFAULT_PALETTE])
 
 
 def palette() -> Palette:
-    """The palette charts are drawn with right now (blue unless using_palette says otherwise)."""
+    """The palette charts are drawn with right now (green unless using_palette says otherwise)."""
     return _active.get()
 
 

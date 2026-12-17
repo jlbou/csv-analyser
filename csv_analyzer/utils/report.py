@@ -441,15 +441,15 @@ _CSS = """
 body{margin:0;background:#F1F4F1;color:#14201A;font:16px/1.55 'Schibsted Grotesk',system-ui,-apple-system,'Segoe UI',sans-serif}
 .bar{background:#fff;border-bottom:1px solid #C9D6CF}
 .bar-row{max-width:1100px;margin:0 auto;padding:12px 24px;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}
-.brand{display:inline-flex;align-items:center;gap:8px;font-weight:800;font-size:17px}
+.brand{display:inline-flex;align-items:center;gap:8px;font-weight:600;font-size:17px}
 .sep{color:#55645C}.file{font-weight:600;overflow-wrap:anywhere}.meta{font-size:14px;color:#55645C}
 main{max-width:1100px;margin:0 auto;padding:28px 24px 40px;display:flex;flex-direction:column;gap:20px}
-h1{margin:0;font-size:34px;line-height:1.1;letter-spacing:-.02em;font-weight:800;overflow-wrap:anywhere}
+h1{margin:0;font-size:34px;line-height:1.1;letter-spacing:-.02em;font-weight:600;overflow-wrap:anywhere}
 .lead{margin:-8px 0 0;color:#3D4C44}
-h2{margin:0 0 12px;font-size:19px;font-weight:700}
+h2{margin:0 0 12px;font-size:19px;font-weight:600}
 .metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}
 .metric{background:#fff;border:1px solid #C9D6CF;border-radius:10px;padding:14px 16px;display:flex;flex-direction:column}
-.metric .value{font-size:26px;font-weight:800}.metric .label{font-size:14px;color:#55645C}
+.metric .value{font-size:26px;font-weight:600}.metric .label{font-size:14px;color:#55645C}
 .checks{background:#FCEBD8;color:#4A2808;border-radius:10px;padding:18px 22px}
 .checks h2{color:#5E330A;margin-bottom:4px}.checks-lead{margin:0 0 8px;font-weight:600}
 .checks ul{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:4px;font-size:15px}

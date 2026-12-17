@@ -33,7 +33,7 @@ _EN = dict(
     NAV_HOW="How it works",
     NAV_FAQ="Questions",
     OPEN="Open the analyzer",
-    HERO_LINES=["Drop a CSV.", "See what’s in it."],
+    HERO_LINES=["Drop a CSV", "See what’s in it"],
     HERO_LEAD=("reads any CSV file, works out what each column holds, checks it for problems and "
                "draws the charts worth looking at. In seconds, in your browser."),
     DROP="Drop your CSV here",
@@ -121,7 +121,7 @@ _ES = dict(
     NAV_HOW="Cómo funciona",
     NAV_FAQ="Preguntas",
     OPEN="Abrir el analizador",
-    HERO_LINES=["Sube un CSV.", "Mira lo que contiene."],
+    HERO_LINES=["Sube un CSV", "Mira lo que contiene"],
     HERO_LEAD=("lee cualquier archivo CSV, deduce qué contiene cada columna, busca problemas y dibuja "
                "los gráficos que vale la pena mirar. En segundos, en tu navegador."),
     DROP="Sube tu CSV",

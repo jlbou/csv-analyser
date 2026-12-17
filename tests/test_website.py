@@ -172,7 +172,7 @@ def spanish(site):
 
 def test_the_spanish_home_page(spanish):
     html = spanish.html
-    assert '<html lang="es">' in html and "Sube un CSV." in html and "Suelta" not in html
+    assert '<html lang="es">' in html and "Sube un CSV<br>Mira lo que contiene<" in html and "Suelta" not in html
     assert spanish.find("form", id="drop")[0]["action"] == "/es/app/analyses"
     assert spanish.find("form", id="drop")[0]["data-msg-empty"] == "El archivo está vacío."
     assert spanish.find("link", rel="canonical")[0]["href"] == f"{SITE}/es/"

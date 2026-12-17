@@ -186,7 +186,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--focus", help="the numeric column to explain (default: guessed from the names)")
     p.add_argument("--group", help="the column to group by in the relationship chart")
     p.add_argument("--agg", choices=("mean", "sum", "median", "count"), help="how to combine values per group")
-    p.add_argument("--palette", help="chart colours: blue (default), teal, violet, green or amber")
+    p.add_argument("--palette", help="chart colours: green (default), blue, teal, violet or amber")
     p.add_argument("--lang", choices=LANGUAGES, default="en",
                    help="language of the report: en (default) or es (Spanish, with 1.234,5 numbers)")
     p.add_argument("--max-mb", type=int, default=LOCAL_MAX_MB, help=f"largest file, in MB (default {LOCAL_MAX_MB})")
