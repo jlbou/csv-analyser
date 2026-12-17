@@ -120,3 +120,14 @@ def test_page_files_count_only_for_the_same_browser_on_the_same_day():
     days = visits.summarize(lines, days=7, now=NOW)["days"]
     assert days[(NOW - visits.timedelta(days=1)).date()]["bots"] == 1
     assert len(days[NOW.date()]["visitors"]) == 0 and days[NOW.date()]["bots"] == 1
+
+
+def test_crawler_files_are_not_pages_and_scanners_errors_are_bots():
+    lines = [entry("/"), entry("/static/style.css"), entry("/ads.txt"), entry("/.well-known/security.txt"),
+             entry("/missing", status=404),                                    # a person's 404: an error
+             entry("/wp-login.php.bak", ip="45.148.10.0", status=404),          # a scanner's guess: a bot
+             entry("/old-page", ip="45.148.10.0", status=404)]
+    summary = visits.summarize(lines, days=7, now=NOW)
+    day = summary["days"][NOW.date()]
+    assert day["pages"] == 1 and set(summary["pages"]) == {"/"}
+    assert day["errors"] == 1 and day["bots"] == 2

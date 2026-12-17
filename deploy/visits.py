@@ -39,7 +39,7 @@ BOT = re.compile(r"bot|crawl|spider|slurp|curl|wget|python|httpx|go-http|java/|s
 PROBE = re.compile(r"^/(\.env|\.git|\.svn|wp-|xmlrpc|phpmyadmin|cgi-bin|vendor/|admin|config)"
                    r"|/\.(?!well-known/)", re.I)   # any hidden file or folder: /api/.env, /.hg/requires
 NOT_A_PAGE = re.compile(r"^/(static/|app/static/|beta/static/|favicon|robots\.txt|sitemap\.xml|"
-                        r"llms\.txt)|/healthz$|/part$")
+                        r"llms\.txt|ads\.txt|app-ads\.txt|\.well-known/)|/healthz$|/part$")   # files crawlers check
 STREAMLIT = re.compile(r"/_stcore/")
 UPLOADS = ("/upload", "/beta/analyses", "/app/analyses", "/es/app/analyses")
 # One analysis page per upload, each at its own random address: counted as one line.
@@ -92,6 +92,7 @@ def summarize(lines, days: int, now: datetime | None = None, own: set[str] = fro
     pages, referrers = Counter(), Counter()
     loaded_files = set()          # (day, address, browser) that fetched the page's own files
     page_views = defaultdict(list)  # (day, address, browser) -> [(page, referrer host)]
+    failed = Counter()              # (day, address, browser) -> requests that failed (4xx, 5xx)
     for line in lines:
         try:
             entry = json.loads(line)
@@ -114,19 +115,21 @@ def summarize(lines, days: int, now: datetime | None = None, own: set[str] = fro
         if BOT.search(agent) or not agent or PROBE.search(path):
             stats["bots"] += 1
             continue
-        if status >= 400:
-            stats["errors"] += 1
         if request.get("method") == "POST" and path in UPLOADS and status < 400:
             stats["uploads"] += 1
         who = (day, request.get("client_ip") or request.get("remote_ip"), agent)
         if PAGE_FILES.search(path) and status < 400:      # 304 too: the browser asked
             loaded_files.add(who)
+        if status >= 400:                                 # a person's, or a scanner's guess: decided below
+            failed[who] += 1
         if request.get("method") != "GET" or NOT_A_PAGE.search(path) or status >= 400:
             continue
         referrer = " ".join(request.get("headers", {}).get("Referer", []))
         host = urlsplit(referrer).hostname or ""
         page_views[who].append((ANALYSIS_PAGE.sub(r"\1/a/…", path), host))
     # Only now is it known who loaded the page's files: a person, or a script posing as a browser.
+    for who, count in failed.items():
+        per_day[who[0]]["errors" if who in loaded_files else "bots"] += count
     for who, views in page_views.items():
         stats = per_day[who[0]]
         if who not in loaded_files:
