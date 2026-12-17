@@ -25,6 +25,15 @@ csv.jlbou.dev {
 	}
 	redir @old_delete /app/?{query} 302
 
+	# Streamlit tabs left open since before the move keep calling these. 410 says they are
+	# gone for good; it costs nothing and keeps them away from the app and the 404 page.
+	# (The tabs keep retrying until they are closed: nothing a server says stops them.)
+	# Before the analyzer's handle: named matchers are tried in the order they are written.
+	@streamlit path /_stcore/* /app/_stcore/* /beta/_stcore/*
+	handle @streamlit {
+		respond 410
+	}
+
 	# The analyzer (web/: FastAPI). Analysis pages are private: not indexed (robots.txt
 	# also keeps crawlers out of /app/). Its Content-Security-Policy comes from the app
 	# itself (web/app.py), tested there. Delete links (/app/?delete=…) are its own page.

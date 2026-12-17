@@ -6,7 +6,9 @@
 Only the standard library: it runs with the server's own python3, outside Docker.
 IPs in the log are already shortened (/24, /48) by Caddy; a "visitor" is one shortened
 IP with one browser on one day, so it is an estimate. Bots (crawlers, scanners, scripts)
-are counted apart, and files the pages load (scripts, styles, fonts) are left out.
+are counted apart, and files the pages load (scripts, styles, fonts) are left out, as are
+the calls of Streamlit tabs left open since before the move (/_stcore/…): they are a
+browser retrying on its own, not a person.
 """
 import argparse
 import gzip
@@ -21,9 +23,12 @@ LOG_DIR = Path("/var/log/caddy")
 BOT = re.compile(r"bot|crawl|spider|slurp|curl|wget|python|httpx|go-http|java/|scan|headless|"
                  r"facebookexternalhit|preview|monitor|uptime|zgrab|masscan|nmap", re.I)
 PROBE = re.compile(r"^/(\.env|\.git|\.svn|wp-|xmlrpc|phpmyadmin|cgi-bin|vendor/|admin|config)", re.I)
-NOT_A_PAGE = re.compile(r"^/(static/|app/static/|app/_stcore/|beta/static/|favicon|robots\.txt|sitemap\.xml|"
+NOT_A_PAGE = re.compile(r"^/(static/|app/static/|beta/static/|favicon|robots\.txt|sitemap\.xml|"
                         r"llms\.txt)|/healthz$|/part$")
-UPLOADS = ("/upload", "/beta/analyses", "/app/analyses")
+STREAMLIT = re.compile(r"/_stcore/")
+UPLOADS = ("/upload", "/beta/analyses", "/app/analyses", "/es/app/analyses")
+# One analysis page per upload, each at its own random address: counted as one line.
+ANALYSIS_PAGE = re.compile(r"^(/beta|/app|/es/app)/a/[^/]+")
 OWN_SITE = "jlbou.dev"
 
 
@@ -41,7 +46,8 @@ def read_lines(log_dir: Path):
 def summarize(lines, days: int, now: datetime | None = None) -> dict:
     now = now or datetime.now(timezone.utc)
     since = (now - timedelta(days=days - 1)).date()
-    per_day = defaultdict(lambda: {"visitors": set(), "pages": 0, "bots": 0, "uploads": 0, "errors": 0})
+    per_day = defaultdict(lambda: {"visitors": set(), "pages": 0, "bots": 0, "uploads": 0, "errors": 0,
+                                   "streamlit": 0})
     pages, referrers = Counter(), Counter()
     for line in lines:
         try:
@@ -56,6 +62,9 @@ def summarize(lines, days: int, now: datetime | None = None) -> dict:
         path = urlsplit(request.get("uri", "/")).path or "/"
         agent = " ".join(request.get("headers", {}).get("User-Agent", [""]))
         status = int(entry.get("status", 0))
+        if STREAMLIT.search(path):
+            stats["streamlit"] += 1
+            continue
         if BOT.search(agent) or not agent or PROBE.search(path):
             stats["bots"] += 1
             continue
@@ -67,7 +76,7 @@ def summarize(lines, days: int, now: datetime | None = None) -> dict:
             continue
         stats["pages"] += 1
         stats["visitors"].add((request.get("client_ip") or request.get("remote_ip"), agent))
-        pages["/beta/a/…" if path.startswith("/beta/a/") else path] += 1
+        pages[ANALYSIS_PAGE.sub(r"\1/a/…", path)] += 1
         referrer = " ".join(request.get("headers", {}).get("Referer", []))
         host = urlsplit(referrer).hostname or ""
         if host and not host.endswith(OWN_SITE):
@@ -85,6 +94,7 @@ def render(summary: dict, top: int = 8) -> str:
         totals.update(row)
         out.append(f"{day:%a %d %b}  {row['visitors']:>9}{row['pages']:>7}{row['uploads']:>9}"
                    f"{row['errors']:>8}{row['bots']:>7}")
+    leftovers = sum(s["streamlit"] for s in summary["days"].values())
     if not summary["days"]:
         out.append("(nothing in the log for these days)")
     else:
@@ -93,6 +103,8 @@ def render(summary: dict, top: int = 8) -> str:
     for title, counter in (("Most visited pages", summary["pages"]), ("Coming from", summary["referrers"])):
         out += ["", title]
         out += [f"  {count:>5}  {name}" for name, count in counter.most_common(top)] or ["  (none)"]
+    if leftovers:
+        out += ["", f"Left out: {leftovers:,} calls from Streamlit tabs still open since before the move (/_stcore/)"]
     return "\n".join(out)
 
 

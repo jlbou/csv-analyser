@@ -86,3 +86,17 @@ def test_the_public_server_keeps_its_parts(tmp_path):
     with TestClient(create_app(AnalysisStore(tmp_path)), follow_redirects=False) as client:
         assert client.get("/").status_code == 404
         assert 'href="/privacy"' in client.get("/app/").text
+
+
+def test_report_in_spanish(tmp_path, capsys):
+    out = tmp_path / "r.html"
+    assert main(["report", str(SAMPLE), "-o", str(out), "--lang", "es"]) == 0
+    html = out.read_text(encoding="utf-8")
+    assert '<html lang="es">' in html and "formatLocale" in html
+    assert "<th>Mediana</th>" in html and "<th>mean</th>" not in html and "Ver las 19 columnas" in html
+    assert "500 rows, 19 columns" in capsys.readouterr().err      # the command itself stays in English
+
+
+def test_report_refuses_an_unknown_language(capsys):
+    with pytest.raises(SystemExit):
+        main(["report", str(SAMPLE), "--lang", "fr"])

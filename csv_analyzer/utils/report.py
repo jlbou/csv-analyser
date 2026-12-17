@@ -151,7 +151,8 @@ def _statistics_section(statistics):
     if statistics is None:
         return ""
     # One row per column: a wide table with dozens of columns doesn't fit a page.
-    return _card(_e(text("report.statistics")), _fold(_table(statistics.T.round(2), index=True), len(statistics.columns)),
+    table = statistics.T.round(2).rename(columns=lambda name: text(f"stats.{name}"))  # Mean, Median... as in the analyzer
+    return _card(_e(text("report.statistics")), _fold(_table(table, index=True), len(statistics.columns)),
                  hint=_e(text("report.statistics_hint")))
 
 
@@ -378,7 +379,8 @@ def _fold(content: str, rows: int) -> str:
     """Long tables start folded so the report stays readable; one click opens them."""
     if rows <= FOLD_TABLES_OVER or not content:
         return content
-    return f"<details><summary>{_e(text('report.show_rows', count=integer(rows)))}</summary>{content}</details>"
+    # Both folded tables have one row per column of the data, hence "columns".
+    return f"<details><summary>{_e(text('columns.show_all', count=integer(rows)))}</summary>{content}</details>"
 
 
 def _card(title: str, content: str, hint: str | None = None) -> str:

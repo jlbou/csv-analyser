@@ -2,6 +2,7 @@
 
     csv-checkup                         open the analyzer in your browser (runs on this computer)
     csv-checkup report data.csv         write data_report.html without opening anything
+                                        (--lang es: the report in Spanish)
     csv-checkup usage | purge-shares    maintenance of the public server (see docs/deploy-vps.md)
 
 The package is "csv-checkup" on PyPI because "csv-analyzer" was already taken there.
@@ -27,6 +28,8 @@ DEFAULT_PORT = 8765
 LOCAL_MAX_MB = 500  # largest file, sent or decompressed, when running on your own computer
 
 
+from csv_analyzer.i18n import LANGUAGES
+
 def _version() -> str:
     try:
         return version("csv-checkup")
@@ -45,6 +48,7 @@ def _report_name(source: Path) -> str:
 
 def report(args) -> int:
     """Load a file, detect its types and write the same HTML report the analyzer downloads."""
+    from csv_analyzer.i18n import using_language
     from csv_analyzer.utils.chart_helpers import PALETTES
     from csv_analyzer.utils.loader import CSVLoadError, load_csv
     from csv_analyzer.utils.report import build_report
@@ -72,7 +76,9 @@ def report(args) -> int:
     types = infer_column_types(raw)
     df, failed = apply_types(raw, types)
     view = View(focus=args.focus, group=args.group, agg=args.agg, palette=args.palette)
-    html = build_report(df, types, report_options(df, types, source.name, view))
+    # The report's own words and number format follow --lang; these messages stay in English.
+    with using_language(args.lang):
+        html = build_report(df, types, report_options(df, types, source.name, view))
 
     out = Path(args.output) if args.output else Path.cwd() / _report_name(source)
     out.write_text(html, encoding="utf-8")
@@ -181,6 +187,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--group", help="the column to group by in the relationship chart")
     p.add_argument("--agg", choices=("mean", "sum", "median", "count"), help="how to combine values per group")
     p.add_argument("--palette", help="chart colours: blue (default), teal, violet, green or amber")
+    p.add_argument("--lang", choices=LANGUAGES, default="en",
+                   help="language of the report: en (default) or es (Spanish, with 1.234,5 numbers)")
     p.add_argument("--max-mb", type=int, default=LOCAL_MAX_MB, help=f"largest file, in MB (default {LOCAL_MAX_MB})")
     p.set_defaults(handler=report)
 

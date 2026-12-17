@@ -199,14 +199,14 @@ def create_app(store: AnalysisStore, base: str = BASE, max_reads: int = MAX_CONC
                         store.process(analysis_id, timings)
                 except Exception:
                     log.exception("processing an upload failed")  # the traceback; never the file's name
-                    log_event("upload_error", session_of(analysis_id), size_bytes=size)
+                    log_event("upload_error", session_of(analysis_id), size_bytes=size, lang=lang)
                     return
                 log.info("timing process %s", " ".join(f"{name}={sec:.2f}s" for name, sec in timings))
                 done = store.progress(analysis_id)
                 if done is not None and done.status == "done":
-                    log_event("upload", session_of(analysis_id), rows=done.rows, columns=len(done.columns), size_bytes=size)
+                    log_event("upload", session_of(analysis_id), rows=done.rows, columns=len(done.columns), size_bytes=size, lang=lang)
                 elif done is not None:
-                    log_event("upload_error", session_of(analysis_id), size_bytes=size)
+                    log_event("upload_error", session_of(analysis_id), size_bytes=size, lang=lang)
             finally:
                 slots.release()
 
@@ -236,7 +236,7 @@ def create_app(store: AnalysisStore, base: str = BASE, max_reads: int = MAX_CONC
             if "delete" in request.query_params:  # a share link's delete address
                 return page(request, "delete.html", share_id=request.query_params.get("delete", ""),
                             key=request.query_params.get("key", ""), result=None)
-            log_event("visit", secrets.token_hex(6))
+            log_event("visit", secrets.token_hex(6), lang=lang)
             return upload_page(request)
 
         @app.post(f"{base}/delete", response_class=HTMLResponse)
@@ -247,7 +247,7 @@ def create_app(store: AnalysisStore, base: str = BASE, max_reads: int = MAX_CONC
             share_id, key = str(form.get("delete", "")), str(form.get("key", ""))
             deleted = shares is not None and await run_in_threadpool(shares.delete, share_id, key)
             if deleted:
-                log_event("share_deleted", secrets.token_hex(6))
+                log_event("share_deleted", secrets.token_hex(6), lang=lang)
             return page(request, "delete.html", code=200 if deleted else 404, share_id=share_id, key=key,
                         result="done" if deleted else "failed")
 
@@ -270,7 +270,7 @@ def create_app(store: AnalysisStore, base: str = BASE, max_reads: int = MAX_CONC
                 html_text = build_report(analysis.df, analysis.types,
                                          report_options(analysis, View.from_query(request.query_params)))
             log.info("timing report total=%.2fs", time.perf_counter() - start)
-            log_event("report", session_of(analysis_id), rows=analysis.df.shape[0], columns=analysis.df.shape[1])
+            log_event("report", session_of(analysis_id), rows=analysis.df.shape[0], columns=analysis.df.shape[1], lang=lang)
             stem = Path(analysis.name).name
             for suffix in (".gz", ".csv", ".tsv", ".txt"):
                 stem = stem[: -len(suffix)] if stem.lower().endswith(suffix) else stem
@@ -316,7 +316,7 @@ def create_app(store: AnalysisStore, base: str = BASE, max_reads: int = MAX_CONC
                 share = await run_in_threadpool(make)
             except ShareError as e:
                 return share_page(request, analysis, view, error=str(e), code=429)
-            log_event("share_created", session_of(analysis_id), rows=analysis.df.shape[0], columns=analysis.df.shape[1])
+            log_event("share_created", session_of(analysis_id), rows=analysis.df.shape[0], columns=analysis.df.shape[1], lang=lang)
             return page(request, "share_done.html", analysis=analysis, id=analysis.id, name=analysis.name,
                         query=view.query(), share_url=f"{SHARE_BASE_URL}/{share.id}",
                         delete_url=f"{app_url}/?delete={share.id}&key={share.delete_key}",

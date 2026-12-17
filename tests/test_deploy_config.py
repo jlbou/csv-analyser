@@ -71,6 +71,9 @@ def test_home_page_and_analyzer_are_routed():
         assert needed in site, needed
     for gone in ("127.0.0.1:8080", "127.0.0.1:8081", "@delete_page"):
         assert gone not in site, gone
+    # Old Streamlit tabs get 410, before the analyzer's handle can take /app/_stcore/.
+    assert "@streamlit path /_stcore/* /app/_stcore/* /beta/_stcore/*" in site
+    assert site.index("handle @streamlit") < site.index("handle @analyzer")
     # Delete links handed out before the move to /app still work.
     assert "query delete=*" in site and "redir @old_delete /app/?{query}" in site
 

@@ -42,7 +42,7 @@ The analyzer listens only on your computer (`127.0.0.1`, port 8765 or the next f
 csv-checkup report sales.csv --focus total --group region --agg sum --palette teal -o reports/sales.html
 ```
 
-It prints the report's path on its own line (handy in scripts) and any values that could not be read on stderr. `csv-checkup --help` and `csv-checkup report --help` list everything.
+`--lang es` writes the report in Spanish, with Spanish number format (1.234,5). It prints the report's path on its own line (handy in scripts) and any values that could not be read on stderr. `csv-checkup --help` and `csv-checkup report --help` list everything.
 
 ## What you get
 

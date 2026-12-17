@@ -2,6 +2,12 @@
 
 All notable changes to this project. Versions follow [semantic versioning](https://semver.org).
 
+## Unreleased
+
+- Spanish: the analyzer at `/es/app/` and the site at `/es/`, with Spanish number format (1.234,5) in tables and charts.
+- `csv-checkup report --lang es` writes the report in Spanish. The command's own messages stay in English.
+- The report's statistics table has the same headers as the analyzer (Mean, Std. dev., Median…), and long tables open with "Show all N columns".
+
 ## 0.1.0 — 2026-12-16
 
 The first version that can be installed and run on your own computer.

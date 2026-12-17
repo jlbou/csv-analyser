@@ -48,3 +48,17 @@ def test_reads_rolled_and_gzipped_logs(tmp_path):
 
 def test_an_empty_log_says_so():
     assert "(nothing in the log" in visits.render(visits.summarize([], days=7, now=NOW))
+
+
+def test_streamlit_leftovers_are_left_out_and_spanish_uploads_count():
+    lines = [
+        entry("/es/"), entry("/es/app/analyses", method="POST", status=303),
+        entry("/es/app/a/abc123"), entry("/app/a/def456"), entry("/app/a/ghi789"),
+        entry("/_stcore/health", status=410), entry("/app/_stcore/stream", status=410),
+    ]
+    summary = visits.summarize(lines, days=7, now=NOW)
+    day = summary["days"][NOW.date()]
+    assert day["uploads"] == 1 and day["errors"] == 0 and day["streamlit"] == 2
+    assert summary["pages"]["/app/a/…"] == 2 and summary["pages"]["/es/app/a/…"] == 1
+    text = visits.render(summary)
+    assert "Left out: 2 calls from Streamlit tabs" in text and "_stcore/health" not in text.split("Left out")[0]
