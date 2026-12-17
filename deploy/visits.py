@@ -30,7 +30,8 @@ LOG_DIR = Path("/var/log/caddy")
 OWN_FILE = Path("/var/lib/csv-visits/own-networks.txt")
 BOT = re.compile(r"bot|crawl|spider|slurp|curl|wget|python|httpx|go-http|java/|scan|headless|"
                  r"facebookexternalhit|preview|monitor|uptime|zgrab|masscan|nmap", re.I)
-PROBE = re.compile(r"^/(\.env|\.git|\.svn|wp-|xmlrpc|phpmyadmin|cgi-bin|vendor/|admin|config)", re.I)
+PROBE = re.compile(r"^/(\.env|\.git|\.svn|wp-|xmlrpc|phpmyadmin|cgi-bin|vendor/|admin|config)"
+                   r"|/\.(?!well-known/)", re.I)   # any hidden file or folder: /api/.env, /.hg/requires
 NOT_A_PAGE = re.compile(r"^/(static/|app/static/|beta/static/|favicon|robots\.txt|sitemap\.xml|"
                         r"llms\.txt)|/healthz$|/part$")
 STREAMLIT = re.compile(r"/_stcore/")
@@ -120,6 +121,44 @@ def summarize(lines, days: int, now: datetime | None = None, own: set[str] = fro
     return {"days": dict(sorted(per_day.items())), "pages": pages, "referrers": referrers, "since": since}
 
 
+def networks(lines, days: int, own: set[str], now: datetime | None = None) -> list[tuple]:
+    """Who sends the most requests, by network (as shortened in the log), bots left out: to find
+    your own. (network, requests, pages, uploads, days seen, is it marked as yours), busiest first."""
+    now = now or datetime.now(timezone.utc)
+    since = (now - timedelta(days=days - 1)).date()
+    seen = defaultdict(lambda: {"requests": 0, "pages": 0, "uploads": 0, "days": set()})
+    for line in lines:
+        try:
+            entry = json.loads(line)
+            request = entry["request"]
+            day = datetime.fromtimestamp(float(entry["ts"]), timezone.utc).date()
+        except (ValueError, KeyError, TypeError):
+            continue
+        path = urlsplit(request.get("uri", "/")).path or "/"
+        agent = " ".join(request.get("headers", {}).get("User-Agent", [""]))
+        if day < since or BOT.search(agent) or not agent or PROBE.search(path) or STREAMLIT.search(path):
+            continue
+        network = request.get("client_ip") or request.get("remote_ip") or "?"
+        n = seen[network]
+        n["requests"] += 1
+        n["days"].add(day)
+        status = int(entry.get("status", 0))
+        if request.get("method") == "POST" and path in UPLOADS and status < 400:
+            n["uploads"] += 1
+        elif request.get("method") == "GET" and not NOT_A_PAGE.search(path) and status < 400:
+            n["pages"] += 1
+    rows = [(net, v["requests"], v["pages"], v["uploads"], len(v["days"]), net in own) for net, v in seen.items()]
+    return sorted(rows, key=lambda r: -r[1])
+
+
+def render_networks(rows, top: int = 15) -> str:
+    out = ["Busiest networks (bots left out). Mark yours with --add-me <one of these>", "",
+           f"{'Network':<24}{'Requests':>9}{'Pages':>7}{'Uploads':>9}{'Days':>6}  Yours"]
+    out += [f"{net:<24}{req:>9}{pages:>7}{ups:>9}{days:>6}  {'yes' if mine else ''}"
+            for net, req, pages, ups, days, mine in rows[:top]] or ["(nothing in the log for these days)"]
+    return "\n".join(out)
+
+
 def render(summary: dict, top: int = 8) -> str:
     out = [f"Visits since {summary['since']:%d %b %Y} (bots and page files left out)", "",
            f"{'Day':<12}{'Visitors':>9}{'Pages':>7}{'Uploads':>9}{'Errors':>8}{'Bots':>7}{'Own':>6}"]
@@ -150,7 +189,11 @@ def main():
     parser.add_argument("--log-dir", type=Path, default=LOG_DIR)
     parser.add_argument("--own-file", type=Path, default=OWN_FILE)
     parser.add_argument("--add-me", metavar="IP", help='mark the network of IP as yours (over SSH: "${SSH_CLIENT%%%% *}")')
+    parser.add_argument("--networks", action="store_true", help="the busiest networks, to find your own")
     args = parser.parse_args()
+    if args.networks:
+        print(render_networks(networks(read_lines(args.log_dir), max(args.days, 1), read_own(args.own_file))))
+        return
     if args.add_me is not None:
         try:
             network = add_own(args.own_file, args.add_me)

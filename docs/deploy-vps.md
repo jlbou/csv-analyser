@@ -194,6 +194,14 @@ Two sources, both without cookies:
   ```
 
   A phone on mobile data changes network constantly: those visits still count as anyone's.
+  The browser may reach the site over IPv6 while SSH uses IPv4 (or the other way round): that
+  is a second network. `visits --networks` lists the busiest ones; add yours with
+  `visits --add-me <network>`.
+
+  The analyzer reads the same file (mounted read-only by `deploy/update.sh`): usage events
+  from your networks get `"own": true`, never the address, and `stats` counts them in the
+  `own` column instead of with everyone's. Events from before a network was marked stay as
+  they were: the log has no address to check them against.
 
 Shortcuts on the server, added once to `~/.bashrc`:
 

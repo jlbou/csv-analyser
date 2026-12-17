@@ -123,7 +123,8 @@ def test_privacy_page_matches_the_analyzer():
 def test_update_script_runs_only_the_analyzer_with_memory_only_storage():
     script = (ROOT / "deploy" / "update.sh").read_text(encoding="utf-8")
     for needed in ("csv-analyses", "size=512m", "type=tmpfs", "ANALYSES_DIR=/analyses", "--tmpfs /tmp",
-                   "127.0.0.1:8082:8082", "python -m csv_analyzer.website.build --out /out", "caddy validate"):
+                   "127.0.0.1:8082:8082", "python -m csv_analyzer.website.build --out /out", "caddy validate",
+                   "-e OWN_NETWORKS=/own/own-networks.txt", "-v /var/lib/csv-visits:/own:ro"):
         assert needed in script, needed
     for gone in ("8080", "8081", "bridge:make_app", "HANDOFF", "STREAMLIT"):
         assert gone not in script, gone

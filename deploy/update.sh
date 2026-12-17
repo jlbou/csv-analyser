@@ -24,12 +24,16 @@ sudo docker run --rm -v "$DATA/site:/out" "$IMAGE" python -m csv_analyzer.websit
 # (docs/deploy-vps.md, "Removing Streamlit").
 sudo docker rm -f csv-web 2>/dev/null || true
 
+# Your networks (deploy/visits.py --add-me), read-only: usage events from them get "own".
+sudo install -d -m 755 /var/lib/csv-visits
+
 # The analyzer at /app (web/). Its /tmp is memory too: nothing a visitor sends touches the disk.
 sudo docker run -d --name csv-web --restart unless-stopped \
   -p 127.0.0.1:8082:8082 --memory 1000m --memory-swap 1500m \
   --tmpfs /tmp:size=64m,mode=1777 \
   -e ANALYSES_DIR=/analyses -v csv-analyses:/analyses \
   -e USAGE_LOG=/data/usage.jsonl -e SHARES_DIR=/data/shares -v "$DATA:/data" \
+  -e OWN_NETWORKS=/own/own-networks.txt -v /var/lib/csv-visits:/own:ro \
   "$IMAGE"
 
 sudo docker exec caddy caddy validate --config /etc/caddy/Caddyfile

@@ -595,3 +595,17 @@ def test_no_cookies(client):
     location = client.post("/app/sample").headers["location"]
     for response in (client.get("/app/"), client.get(location)):
         assert "set-cookie" not in response.headers
+
+
+def test_visits_from_your_networks_are_flagged_in_the_usage_log(tmp_path, monkeypatch):
+    own_file = tmp_path / "own-networks.txt"
+    own_file.write_text("85.87.13.0  # added 2026-12-17\n", encoding="utf-8")
+    log = tmp_path / "usage.jsonl"
+    monkeypatch.setenv("OWN_NETWORKS", str(own_file))
+    monkeypatch.setenv("USAGE_LOG", str(log))
+    with TestClient(create_app(AnalysisStore(tmp_path / "analyses"))) as c:
+        c.get("/app/", headers={"x-forwarded-for": "85.87.13.200"})
+        c.get("/es/app/", headers={"x-forwarded-for": "31.4.200.7"})
+    events = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+    assert [e.get("own", False) for e in events] == [True, False]
+    assert "85.87" not in log.read_text(encoding="utf-8") and "31.4" not in log.read_text(encoding="utf-8")

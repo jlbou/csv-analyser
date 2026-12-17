@@ -87,3 +87,19 @@ def test_shorten_refuses_what_is_not_an_address():
     import pytest
     with pytest.raises(ValueError):
         visits.shorten("")
+
+
+def test_networks_list_finds_your_other_addresses():
+    lines = [entry("/", ip="85.87.13.0"), entry("/app/", ip="85.87.13.0"),
+             entry("/", ip="2a01:4f8:1::"), entry("/app/analyses", method="POST", status=303, ip="2a01:4f8:1::"),
+             entry("/", ip="31.4.200.0", agent="Googlebot/2.1"), entry("/api/.env", ip="31.4.200.0")]
+    rows = visits.networks(lines, days=7, own={"85.87.13.0"}, now=NOW)
+    assert [r[0] for r in rows] == ["85.87.13.0", "2a01:4f8:1::"]          # bots and probes left out
+    assert rows[1] == ("2a01:4f8:1::", 2, 1, 1, 1, False) and rows[0][5] is True
+    assert "--add-me" in visits.render_networks(rows)
+
+
+def test_hidden_files_are_probes():
+    for path in ("/api/.env", "/.hg/requires", "/.DS_Store"):
+        assert visits.PROBE.search(path), path
+    assert not visits.PROBE.search("/.well-known/security.txt") and not visits.PROBE.search("/app/")
