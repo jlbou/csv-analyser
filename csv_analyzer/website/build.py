@@ -88,15 +88,17 @@ def llms_txt(site_url: str) -> str:
     return "\n".join(lines)
 
 
-def sitemap(site_url: str, today: date) -> str:
-    """Every page in every language, each with its translations (hreflang), as Google asks."""
+def sitemap(site_url: str) -> str:
+    """Every page in every language, each with its translations (hreflang), as Google asks.
+    No <lastmod>: the build only knows the day it runs, not when a page last changed, and
+    Google ignores a lastmod that changes with every deploy (and trusts the site less)."""
     entries = []
     for path in PAGES:
         alternates = "".join(
             f'    <xhtml:link rel="alternate" hreflang="{lang}" href="{site_url}{prefix}{path}"/>\n'
             for lang, prefix in content.PREFIX.items())
         for prefix in content.PREFIX.values():
-            entries.append(f"  <url><loc>{site_url}{prefix}{path}</loc><lastmod>{today.isoformat()}</lastmod>\n"
+            entries.append(f"  <url><loc>{site_url}{prefix}{path}</loc>\n"
                            f"{alternates}  </url>\n")
     return ('<?xml version="1.0" encoding="UTF-8"?>\n'
             '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" '
@@ -126,7 +128,7 @@ def build(out: Path, site_url: str = SITE_URL, today: date | None = None) -> lis
     shutil.copytree(HERE / "static", out / "static", dirs_exist_ok=True)
     # Chart and map libraries for the analyzer's pages (also embedded in downloaded reports).
     shutil.copytree(HERE.parent / "utils" / "vendor", out / "static" / "vendor", dirs_exist_ok=True)
-    files = {"sitemap.xml": sitemap(site_url, today), "robots.txt": robots(site_url), "llms.txt": llms_txt(site_url)}
+    files = {"sitemap.xml": sitemap(site_url), "robots.txt": robots(site_url), "llms.txt": llms_txt(site_url)}
     for lang, prefix in content.PREFIX.items():
         c = content.for_language(lang)
         context = {
