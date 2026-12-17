@@ -39,8 +39,10 @@ def test_shared_reports_are_served_safely():
     for needed in ("X-Robots-Tag", 'Referrer-Policy "no-referrer"', "Content-Security-Policy",
                    "default-src 'none'", "frame-ancestors 'none'", "try_files {path}.html", "expired.html"):
         assert needed in shares, needed
-    # Vega needs eval to draw charts (checked in a real browser): nothing else may be loaded.
-    assert "script-src 'unsafe-inline' 'unsafe-eval';" in shares
+    # Charts are drawn without eval (vega-interpreter, checked in a real browser): nothing else may run.
+    policy = next(line for line in shares.splitlines() if "Content-Security-Policy" in line)
+    assert "script-src 'unsafe-inline';" in policy and "unsafe-eval" not in policy
+    assert "font-src data:;" in policy          # the report's font is embedded as data:
 
 
 def test_static_pages_exist_and_the_app_links_the_privacy_page():

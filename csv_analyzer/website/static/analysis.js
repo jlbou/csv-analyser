@@ -68,7 +68,11 @@
   var EMBED = {
     actions: false, renderer: "svg",
     defaultStyle: false,                       // no <style> injected: the page's CSP allows none
-    tooltip: { disableDefaultStyle: true }      // the tooltip's look is in app.css instead
+    tooltip: { disableDefaultStyle: true },     // the tooltip's look is in app.css instead
+    // Chart expressions run by the interpreter, not compiled with new Function(): the
+    // page's CSP has no 'unsafe-eval'.
+    ast: true,
+    expr: window.vegaInterpreter && window.vegaInterpreter.expressionInterpreter
   };
   // Numbers and dates Vega draws itself (axes, tooltips) in the page's language (i18n.vega_locale).
   var localeData = document.getElementById("vega-locale");

@@ -60,9 +60,9 @@ BASE = os.environ.get("ANALYZER_BASE", "/app")
 MAX_UPLOAD_MB = 30
 ALLOWED_SUFFIXES = (".csv", ".tsv", ".txt", ".gz")
 SAMPLE = ROOT / "data" / "clients_purchases.csv"
-# Only this site's own files; 'unsafe-eval' because Vega compiles chart expressions with
-# new Function(); map tiles from Esri. Set here (not only in Caddy) so local runs and tests see it.
-CSP = ("default-src 'self'; script-src 'self' 'unsafe-eval'; style-src 'self'; font-src 'self'; "
+# Only this site's own files (Vega runs chart expressions with vega-interpreter, so no
+# 'unsafe-eval'); map tiles from Esri. Set here (not only in Caddy) so local runs and tests see it.
+CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; "
        "img-src 'self' data: https://*.arcgisonline.com; connect-src 'self'; form-action 'self'; "
        "frame-ancestors 'none'; base-uri 'none'")
 MAX_CONCURRENT_READS = 2

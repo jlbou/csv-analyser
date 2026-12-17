@@ -137,8 +137,8 @@ def test_map_data_cannot_break_out_of_the_script():
     html = build_report(df, types, ReportOptions(focus=evil, coordinates=("lat", "lon")))
     assert evil not in html
     assert "<img src=x" not in html
-    # only our own scripts: Leaflet + map setup, and Vega x3 + chart drawing
-    assert html.count("</script>") == 6
+    # only our own scripts: Leaflet + map setup, and Vega x4 (with the interpreter) + chart drawing
+    assert html.count("</script>") == 7
 
 
 def test_map_points_are_sampled(data, monkeypatch):
@@ -203,3 +203,22 @@ def test_empty_columns_are_said_once():
     assert sentences[0] == (None, "2 duplicated rows.")
     assert sentences[1][0] is None and sentences[1][1].startswith("10 empty columns, with no value at all: e0, e1")
     assert sentences[1][1].endswith("and 2 more.") and len(sentences) == 2
+
+
+
+def test_empty_columns_are_named_under_the_table_not_listed_in_it(data):
+    df, types = data
+    for name in ("license", "calendar_updated", "neighbourhood_group"):
+        df[name] = pd.array([pd.NA] * len(df), dtype="string")
+        types[name] = ColumnType.CATEGORICAL
+    html = build_report(df, types, ReportOptions(file_name="listings.csv"))
+    assert "3 empty columns are left out of the table: license, calendar_updated, neighbourhood_group." in html
+    assert "<td>license</td>" not in html and "<td>station</td>" in html
+
+
+def test_a_single_empty_column_stays_in_the_table(data):
+    df, types = data
+    df["license"] = pd.array([pd.NA] * len(df), dtype="string")
+    types["license"] = ColumnType.CATEGORICAL
+    html = build_report(df, types, ReportOptions(file_name="listings.csv"))
+    assert "<td>license</td>" in html and "left out of the table" not in html

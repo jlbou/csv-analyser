@@ -184,6 +184,17 @@ Two sources, both without cookies:
   sudo python3 /opt/csv-analyser/deploy/visits.py --days 7
   ```
 
+  Your own visits go in their own column, "Own", once your network is marked as yours. Run
+  this over SSH from each network you browse the site from (home, university); `SSH_CLIENT`
+  is read by your shell, before sudo, which would drop it. The address is stored shortened,
+  like in Caddy's log (`/var/lib/csv-visits/own-networks.txt`):
+
+  ```bash
+  visits --add-me "${SSH_CLIENT%% *}"
+  ```
+
+  A phone on mobile data changes network constantly: those visits still count as anyone's.
+
 Shortcuts on the server, added once to `~/.bashrc`:
 
 ```bash

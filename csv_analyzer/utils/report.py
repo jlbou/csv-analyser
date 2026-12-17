@@ -39,8 +39,10 @@ MAX_MAP_POINTS = 20_000         # more points make the file heavy and the map sl
 # report loads no code from outside. Only the background map tiles need internet;
 # offline, the points still show on a plain background.
 _VENDOR = Path(__file__).parent / "vendor" / "leaflet"
-# Vega 6.4.2, Vega-Lite 6.4.1 (the version Altair targets) and vega-embed 7.5.0,
-# BSD-3-Clause (see vendor/vega/LICENSE-*): they draw the same charts as the app.
+# Vega 6.4.2, Vega-Lite 6.4.1 (the version Altair targets), vega-embed 7.5.0 and
+# vega-interpreter 2.3.2, BSD-3-Clause (see vendor/vega/LICENSE-*): they draw the same
+# charts as the app. The interpreter runs chart expressions without eval, so a shared
+# report needs no 'unsafe-eval' in its Content-Security-Policy.
 _VEGA = Path(__file__).parent / "vendor" / "vega"
 # Esri World Light Gray Canvas: free, no API key, works from a file opened locally
 # (CARTO now refuses requests without a key). Base = streets; reference = place
@@ -138,13 +140,21 @@ def _quality_section(quality, duplicates):
 
 def _types_section(df, types):
     # No example values on purpose: they could be personal data (emails, names).
+    # Exports often carry many columns with no value at all (Airbnb listings: a dozen): with
+    # two or more, they are named once under the table instead of filling it with 100 % rows.
+    empty = [c for c in df.columns if df[c].isna().all()]
+    shown = [c for c in df.columns if c not in empty] if len(empty) >= 2 else list(df.columns)
     rows = pd.DataFrame({
-        text("report.col.column"): list(df.columns),
-        text("report.col.type"): [text(f"type.{types[c].value}") for c in df.columns],
-        text("report.col.missing"): [round(df[c].isna().mean() * 100, 1) for c in df.columns],
-        text("report.col.distinct"): [int(df[c].nunique()) for c in df.columns],
+        text("report.col.column"): shown,
+        text("report.col.type"): [text(f"type.{types[c].value}") for c in shown],
+        text("report.col.missing"): [round(df[c].isna().mean() * 100, 1) for c in shown],
+        text("report.col.distinct"): [int(df[c].nunique()) for c in shown],
     })
-    return _card(_e(text("report.columns")), _fold(_table(rows), len(rows)))
+    note = ""
+    if len(shown) < len(df.columns):
+        names = ", ".join(map(str, empty))
+        note = f"<p class='table-note'>{_e(text('report.empty_left_out', count=integer(len(empty)), names=names))}</p>"
+    return _card(_e(text("report.columns")), _fold(_table(rows), len(rows)) + note)
 
 
 def _statistics_section(statistics):
@@ -344,7 +354,7 @@ def _drop_near_duplicates(df, columns, already=()):
 def _chart_scripts() -> str:
     """The Vega libraries (embedded once) and the code that draws every chart placeholder."""
     libraries = "".join(f"<script>{(_VEGA / name).read_text()}</script>"
-                        for name in ("vega.min.js", "vega-lite.min.js", "vega-embed.min.js"))
+                        for name in ("vega.min.js", "vega-interpreter.js", "vega-lite.min.js", "vega-embed.min.js"))
     failed = _json_for_script(text("report.chart_failed"))
     options = {"actions": False, "renderer": "svg"}
     locale = vega_locale()  # numbers and dates on axes and tooltips in the report's language
@@ -353,7 +363,8 @@ def _chart_scripts() -> str:
     draw = """<script>
 document.querySelectorAll("div.vl").forEach(function (el) {
   var spec = JSON.parse(el.getAttribute("data-spec"));
-  vegaEmbed(el, spec, %s).catch(function (err) {
+  var options = Object.assign({ast: true, expr: vegaInterpreter.expressionInterpreter}, %s);
+  vegaEmbed(el, spec, options).catch(function (err) {
     el.textContent = %s + err.message;
   });
 });
@@ -445,6 +456,7 @@ h2{margin:0 0 12px;font-size:19px;font-weight:700}
 .checks.ok{background:#E6F2EC;color:#14201A}.checks.ok h2{color:#084D3B}.checks.ok p{margin:0}
 .card{background:#fff;border:1px solid #C9D6CF;border-radius:10px;padding:22px}
 .hint,.note{margin:-6px 0 12px;font-size:14px;color:#55645C}
+.table-note{margin:12px 0 0;font-size:14px;color:#55645C}
 .scroll{overflow-x:auto}
 table.table{border-collapse:collapse;width:100%;font-size:14px}
 table.table th,table.table td{border-top:1px solid #E6ECE8;padding:7px 10px;text-align:left;white-space:nowrap}

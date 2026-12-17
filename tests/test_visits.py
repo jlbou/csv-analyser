@@ -34,7 +34,7 @@ def test_counts_people_pages_uploads_and_bots_apart(tmp_path):
         "not json",
     ]
     text = visits.render(visits.summarize(lines, days=7, now=NOW))
-    assert "Mon 14 Dec          2      3        1       0      2" in text
+    assert "Mon 14 Dec          2      3        1       0      2     0" in text
     assert "www.google.com" in text and "      2  /" not in text.split("Most visited pages")[0]
     assert "(nothing" not in text
 
@@ -62,3 +62,28 @@ def test_streamlit_leftovers_are_left_out_and_spanish_uploads_count():
     assert summary["pages"]["/app/a/…"] == 2 and summary["pages"]["/es/app/a/…"] == 1
     text = visits.render(summary)
     assert "Left out: 2 calls from Streamlit tabs" in text and "_stcore/health" not in text.split("Left out")[0]
+
+
+def test_your_own_network_is_counted_apart(tmp_path):
+    own_file = tmp_path / "own.txt"
+    assert visits.add_own(own_file, "85.87.13.200", today=NOW) == "85.87.13.0"
+    visits.add_own(own_file, "85.87.13.7", today=NOW)                # same network: written once
+    assert visits.add_own(own_file, "2a01:4f8:1:2::5", today=NOW) == "2a01:4f8:1::"
+    text = own_file.read_text(encoding="utf-8")
+    assert text.count("85.87.13.0") == 1 and "85.87.13.200" not in text and "# added 2026-12-14" in text
+    own = visits.read_own(own_file)
+    lines = [entry("/"), entry("/app/"), entry("/", ip="31.4.200.0")]
+    summary = visits.summarize(lines, days=7, now=NOW, own=own)
+    day = summary["days"][NOW.date()]
+    assert day["own"] == 2 and len(day["visitors"]) == 1 and day["pages"] == 1
+    assert visits.render(summary).splitlines()[3].endswith("     2")
+
+
+def test_a_missing_own_file_means_nobody_is_left_out(tmp_path):
+    assert visits.read_own(tmp_path / "none.txt") == set()
+
+
+def test_shorten_refuses_what_is_not_an_address():
+    import pytest
+    with pytest.raises(ValueError):
+        visits.shorten("")

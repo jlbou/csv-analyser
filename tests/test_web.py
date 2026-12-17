@@ -427,7 +427,7 @@ def test_a_file_without_coordinates_or_groups(client):
 
 def test_the_analyzer_sends_its_content_security_policy(client):
     csp = client.get("/app/").headers["Content-Security-Policy"]
-    assert "script-src 'self' 'unsafe-eval'" in csp and "'unsafe-inline'" not in csp
+    assert "script-src 'self';" in csp and "'unsafe-inline'" not in csp and "unsafe-eval" not in csp
     assert "https://*.arcgisonline.com" in csp and "frame-ancestors 'none'" in csp
 
 

@@ -2,6 +2,7 @@
 
     sudo python3 /opt/csv-analyser/deploy/visits.py            # last 7 days
     sudo python3 /opt/csv-analyser/deploy/visits.py --days 30
+    sudo python3 /opt/csv-analyser/deploy/visits.py --add-me "${SSH_CLIENT%% *}"
 
 Only the standard library: it runs with the server's own python3, outside Docker.
 IPs in the log are already shortened (/24, /48) by Caddy; a "visitor" is one shortened
@@ -9,9 +10,15 @@ IP with one browser on one day, so it is an estimate. Bots (crawlers, scanners, 
 are counted apart, and files the pages load (scripts, styles, fonts) are left out, as are
 the calls of Streamlit tabs left open since before the move (/_stcore/…): they are a
 browser retrying on its own, not a person.
+
+Your own visits: --add-me IP marks the network of that address as yours (shortened the
+way Caddy shortens it, so the file holds no full address). Requests from it are counted
+in their own column, "Own", not as visitors. Over SSH, "${SSH_CLIENT%% *}" is the address
+you are connecting from, which is also the one your browser uses on that network.
 """
 import argparse
 import gzip
+import ipaddress
 import json
 import re
 from collections import Counter, defaultdict
@@ -20,6 +27,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 LOG_DIR = Path("/var/log/caddy")
+OWN_FILE = Path("/var/lib/csv-visits/own-networks.txt")
 BOT = re.compile(r"bot|crawl|spider|slurp|curl|wget|python|httpx|go-http|java/|scan|headless|"
                  r"facebookexternalhit|preview|monitor|uptime|zgrab|masscan|nmap", re.I)
 PROBE = re.compile(r"^/(\.env|\.git|\.svn|wp-|xmlrpc|phpmyadmin|cgi-bin|vendor/|admin|config)", re.I)
@@ -43,11 +51,36 @@ def read_lines(log_dir: Path):
             continue
 
 
-def summarize(lines, days: int, now: datetime | None = None) -> dict:
+def shorten(ip: str) -> str:
+    """85.87.13.200 -> 85.87.13.0, 2a01:4f8:1:2::5 -> 2a01:4f8:1:: (Caddy's ip_mask 24 48)."""
+    address = ipaddress.ip_address(ip.strip())
+    bits = 24 if address.version == 4 else 48
+    return str(ipaddress.ip_network(f"{address}/{bits}", strict=False).network_address)
+
+
+def read_own(path: Path) -> set[str]:
+    """The networks marked as yours: one per line, # starts a comment."""
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return set()
+    return {line.split("#")[0].strip() for line in lines if line.split("#")[0].strip()}
+
+
+def add_own(path: Path, ip: str, today: datetime | None = None) -> str:
+    network = shorten(ip)
+    if network not in read_own(path):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(f"{network}  # added {(today or datetime.now(timezone.utc)):%Y-%m-%d}\n")
+    return network
+
+
+def summarize(lines, days: int, now: datetime | None = None, own: set[str] = frozenset()) -> dict:
     now = now or datetime.now(timezone.utc)
     since = (now - timedelta(days=days - 1)).date()
     per_day = defaultdict(lambda: {"visitors": set(), "pages": 0, "bots": 0, "uploads": 0, "errors": 0,
-                                   "streamlit": 0})
+                                   "streamlit": 0, "own": 0})
     pages, referrers = Counter(), Counter()
     for line in lines:
         try:
@@ -64,6 +97,9 @@ def summarize(lines, days: int, now: datetime | None = None) -> dict:
         status = int(entry.get("status", 0))
         if STREAMLIT.search(path):
             stats["streamlit"] += 1
+            continue
+        if (request.get("client_ip") or request.get("remote_ip")) in own:
+            stats["own"] += 1
             continue
         if BOT.search(agent) or not agent or PROBE.search(path):
             stats["bots"] += 1
@@ -86,20 +122,20 @@ def summarize(lines, days: int, now: datetime | None = None) -> dict:
 
 def render(summary: dict, top: int = 8) -> str:
     out = [f"Visits since {summary['since']:%d %b %Y} (bots and page files left out)", "",
-           f"{'Day':<12}{'Visitors':>9}{'Pages':>7}{'Uploads':>9}{'Errors':>8}{'Bots':>7}"]
+           f"{'Day':<12}{'Visitors':>9}{'Pages':>7}{'Uploads':>9}{'Errors':>8}{'Bots':>7}{'Own':>6}"]
     totals = Counter()
     for day, s in summary["days"].items():
         row = {"visitors": len(s["visitors"]), "pages": s["pages"], "uploads": s["uploads"],
-               "errors": s["errors"], "bots": s["bots"]}
+               "errors": s["errors"], "bots": s["bots"], "own": s["own"]}
         totals.update(row)
         out.append(f"{day:%a %d %b}  {row['visitors']:>9}{row['pages']:>7}{row['uploads']:>9}"
-                   f"{row['errors']:>8}{row['bots']:>7}")
+                   f"{row['errors']:>8}{row['bots']:>7}{row['own']:>6}")
     leftovers = sum(s["streamlit"] for s in summary["days"].values())
     if not summary["days"]:
         out.append("(nothing in the log for these days)")
     else:
         out.append(f"{'Total':<12}{totals['visitors']:>9}{totals['pages']:>7}{totals['uploads']:>9}"
-                   f"{totals['errors']:>8}{totals['bots']:>7}")
+                   f"{totals['errors']:>8}{totals['bots']:>7}{totals['own']:>6}")
     for title, counter in (("Most visited pages", summary["pages"]), ("Coming from", summary["referrers"])):
         out += ["", title]
         out += [f"  {count:>5}  {name}" for name, count in counter.most_common(top)] or ["  (none)"]
@@ -112,8 +148,18 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--days", type=int, default=7, help="how many days back (default 7)")
     parser.add_argument("--log-dir", type=Path, default=LOG_DIR)
+    parser.add_argument("--own-file", type=Path, default=OWN_FILE)
+    parser.add_argument("--add-me", metavar="IP", help='mark the network of IP as yours (over SSH: "${SSH_CLIENT%%%% *}")')
     args = parser.parse_args()
-    print(render(summarize(read_lines(args.log_dir), max(args.days, 1))))
+    if args.add_me is not None:
+        try:
+            network = add_own(args.own_file, args.add_me)
+        except ValueError:
+            parser.error(f"not an IP address: {args.add_me!r} (over SSH, SSH_CLIENT may be empty under sudo: "
+                         "pass it from your own shell, as in the docstring)")
+        print(f"{network} is now counted as yours ({args.own_file}).")
+        return
+    print(render(summarize(read_lines(args.log_dir), max(args.days, 1), own=read_own(args.own_file))))
 
 
 if __name__ == "__main__":
